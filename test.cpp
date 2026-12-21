@@ -1,10 +1,12 @@
-#include "menu.h"
+#include "sidebar.h"
 #include <cassert>
 #include <cstdio>
 using namespace menu;
 void nativeTests();
 void categoryTests();
+void sidebarTests();
 int main(){
+    sidebarTests();
     nativeTests();
     categoryTests();
     Registry r;
@@ -159,4 +161,57 @@ void categoryTests(){
         assert(appendCategories(r,list,f)==0&&next==2);
     }
     puts("PASS new categories, duplicate and conflict checks, relocation, editor slot and rebuild");
+}
+void sidebarTests(){
+    Sidebar s;
+    int a=0,b=0;
+    TsmSidebarAction request{sizeof(request),"demo_b",L"Action B",20,[](void* p){++*static_cast<int*>(p);},&b};
+    assert(s.add(&request)&&!s.add(&request));
+    request.id="../bad";assert(!s.add(&request));
+    request.id="demo_a";request.order=10;request.userData=&a;
+    wchar_t title[]=L"Action A";request.title=title;
+    assert(s.add(&request));title[0]=L'X';
+    static Tab moved[2][4];
+    auto push=[](List* list,Tab* tab){
+        auto bytes=list->end-list->begin;
+        auto dest=moved[bytes/sizeof(Tab)-2];
+        memcpy(dest,reinterpret_cast<void*>(list->begin),bytes);
+        dest[bytes/sizeof(Tab)]=*tab;
+        auto at=reinterpret_cast<uintptr_t>(dest);
+        *list={at,at+bytes+sizeof(Tab),at+sizeof moved[0]};
+    };
+    for(int pass=0;pass<2;++pass){
+        Tab stock[2]{};
+        auto at=reinterpret_cast<uintptr_t>(stock);
+        List list{at,at+sizeof stock,at+sizeof stock};
+        assert(s.append(list,push)==-1);
+        strcpy_s(stock[0].key,"system");stock[0].title=0x44c;
+        stock[0].children.begin=123;
+        strcpy_s(stock[1].key,"population");stock[1].title=0x4b0;
+        assert(s.append(list,push)==2&&s.append(list,push)==0);
+        auto tabs=reinterpret_cast<Tab*>(list.begin);
+        assert(!memcmp(tabs,stock,sizeof stock)&&!s.find(tabs[0].title));
+        assert(!strcmp(tabs[2].key,"demo_a")&&!strcmp(tabs[3].key,"demo_b"));
+        assert(!wcscmp(s.find(tabs[2].title)->title,L"Action A"));
+        assert(!tabs[2].children.begin&&!tabs[2].texture);
+    }
+    request.id="late";assert(!s.add(&request));
+    auto consume=[](void* input){
+        bool& down=*static_cast<bool*>(input);
+        bool result=down;down=false;return result;
+    };
+    Hover h{};
+    bool down=true;
+    assert(h.press(true,false,&down,consume)&&down);
+    h.current=s.find(sidebarBase);
+    assert(!h.press(false,false,&down,consume)&&!h.current&&down);
+    h.current=s.find(sidebarBase);
+    assert(h.press(true,true,&down,consume)&&down&&!h.current);
+    h.current=s.find(sidebarBase);
+    assert(!h.press(true,false,&down,consume)&&!down&&a==1&&b==0);
+    h.current=s.find(sidebarBase+1);
+    assert(!h.press(true,false,&down,consume)&&b==0);
+    down=true;h.current=s.find(sidebarBase+1);
+    assert(!h.press(true,false,&down,consume)&&b==1&&a==1);
+    puts("PASS sidebar registration, native entries, relocation, rebuild, click consumption and blocked input");
 }

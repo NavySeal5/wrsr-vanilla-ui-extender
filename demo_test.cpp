@@ -2,16 +2,18 @@
 #include <cassert>
 #include <cstdio>
 #include "tesmio_api.h"
-#include "menu.h"
+#include "sidebar.h"
 
 static menu::Registry registry;
+static menu::Sidebar sidebar;
 static bool available;
 static void logLine(const char*,...){}
 static const void* consume(const char* name,unsigned version){
     assert(!strcmp(name,TSM_SERVICE_BUILDMENU)&&version==1);
     static TsmBuildMenuApi api{sizeof(api),[](const TsmBuildMenuItem* p){return int(registry.add(p));},
         [](const TsmBuildMenuItem* p,int title,int gap){return int(registry.add(p,title,gap));},
-        [](const TsmBuildMenuItem* p,const wchar_t* title){return int(registry.addCategoryItem(p,title));}};
+        [](const TsmBuildMenuItem* p,const wchar_t* title){return int(registry.addCategoryItem(p,title));},
+        [](const TsmSidebarAction* p){return int(sidebar.add(p));}};
     return available?&api:nullptr;
 }
 int main(){
@@ -25,15 +27,26 @@ int main(){
     h.structSize=sizeof(h);h.apiVersion=4;h.log=logLine;h.consume=consume;
     TsmPluginInfo info{};
     assert(!init(&h,&info));
-    assert(!start()&&registry.count==0);
+    assert(!start()&&registry.count==0&&sidebar.count==0);
     available=true;
     TsmBuildMenuItem dam{sizeof(dam),"dynamic_rivers_dam","water","dynamic_rivers.dams",
         L"Dams","gui/dynamic_rivers_dam.png",100,10,[](void*){},nullptr};
     for(int pass=0;pass<3;++pass){
         registry={};
+        sidebar={};
         if(pass==1)assert(registry.add(&dam));
         assert(!start());
         if(pass==2)assert(registry.add(&dam));
+        assert(sidebar.count==2);
+        for(int i=0;i<2;++i){
+            auto& action=sidebar.actions[i];
+            assert(action.click&&action.context&&action.order==(2-i)*10);
+            assert(!strcmp(action.key,i?"buildmenu_demo_a":"buildmenu_demo_b"));
+            assert(!wcscmp(action.title,i?L"BuildMenu Demo A":L"BuildMenu Demo B"));
+            char path[128];
+            sprintf_s(path,"editor/maintab_%s.png",action.key);
+            assert(GetFileAttributesA(path)!=INVALID_FILE_ATTRIBUTES);
+        }
         registry.seal();
         assert(registry.count==(pass?13:12));
         const int titles[]={0,0,0,0,0,0x10633,0x105d3,0x105d9,0x105eb,0x105ef};
@@ -65,5 +78,5 @@ int main(){
             assert(GetFileAttributesA(icon)!=INVALID_FILE_ATTRIBUTES);
         }
     }
-    puts("PASS demo DLL, five native targets, missing service, both Dam orders and new category, two sections and all icon paths");
+    puts("PASS demo DLL, five native targets, missing service, both Dam orders and new category, two sections, two sidebar actions and all icon paths");
 }

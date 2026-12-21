@@ -3,11 +3,13 @@
 #include <cstdio>
 #include <intrin.h>
 #include "tesmio_api.h"
-#include "menu.h"
+#include "sidebar.h"
 namespace {
 using namespace menu;
 constexpr size_t worldRva=0xA1EF20;
 Registry registry;
+Sidebar sidebar;
+thread_local Hover sidebarHover;
 const TsmHost* host;
 inline unsigned char* engine;
 inline bool matches(void* module,const char* expected) {
@@ -62,6 +64,9 @@ bool readField(uintptr_t address,void* dest,size_t size){
 void* originalDraw=nullptr;
 void* previousText=nullptr;
 wchar_t* sectionText(void* language,int id){
+    auto action=sidebar.find(id);
+
+    if(action)return action->title;
     if(id>=categoryBase&&id<categoryBase+registry.customCount)return registry.custom[id-categoryBase].title;
     if(id>=titleBase&&id<titleBase+registry.count&&!registry.buttons[id-titleBase].nativeTitle)return registry.buttons[id-titleBase].title;
     return reinterpret_cast<decltype(&sectionText)>(previousText)(language,id);
@@ -166,11 +171,20 @@ bool drawItem(void* world,Tool* tool,Tool** hover,float x,float y,float scale,in
     auto& selected=*reinterpret_cast<Tool**>(host->exeBase+worldRva+0xd4c8);
     return registry.dispatch(tool,selected,clicked);
 }
-bool install(){
-    auto base=host->exeBase;
+bool installText(){
     engine=static_cast<unsigned char*>(host->engineModule);
     if(host->exeSize<0xA9EF90||!matches(host->exeModule,"3eb4649c01c6a4e01f86ace3bd8135d6359ec3774cf93e17ab69c0f1b65e6d28")
        ||!matches(engine,"3cda80ab81ba3f30acfb972c3c71caf460fdc618548f9f87e88d0aab2b96fa26"))return false;
+    return hook("?GetString@C3D_LANGUAGE@@QEAAPEA_WH@Z",0x97ff0,0x8b1930,
+                   reinterpret_cast<void*>(sectionText),&previousText,"BuildMenu section title");
+ }
+bool ensureText(){
+    static const bool ready=installText();
+    return ready;
+}
+bool install(){
+    if(!ensureText())return false;
+    auto base=host->exeBase;
     static constexpr unsigned char bindBytes[]={0x4c,0x8b,0xdc,0x49,0x89,0x5b,0x18,0x49,0x89,0x6b,0x20,0x49,0x89,0x53,0x10};
     static constexpr unsigned char drawBytes[]={0x48,0x8b,0xc4,0x48,0x89,0x58,0x18,0x55,0x56,0x57,0x41,0x54,0x41,0x55,0x41,0x56};
     if(!host->installInlineHook||
@@ -178,11 +192,132 @@ bool install(){
        std::memcmp(base+0x9afc4,"\xe8\xd7\x65\x30\x00",5)||
        std::memcmp(base+0xa62a0,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x48\x8b\xd9\x48\x8b\xfa",16)||
        std::memcmp(base+0x3a15a0,drawBytes,sizeof drawBytes)||std::memcmp(base+0x54df0,bindBytes,sizeof bindBytes))return false;
-    if(!hook("?GetString@C3D_LANGUAGE@@QEAAPEA_WH@Z",0x97ff0,0x8b1930,
-                   reinterpret_cast<void*>(sectionText),&previousText,"BuildMenu section title"))return false;
     return host->installInlineHook(base+0x3a15a0,reinterpret_cast<void*>(drawItem),&originalDraw,
                 drawBytes,sizeof drawBytes,"BuildMenu menu selection")&&
            installFinish();
+}
+bool iconReady(const char* key,const wchar_t* prefix){
+    wchar_t file[MAX_PATH]{};
+    DWORD n=GetModuleFileNameW(nullptr,file,MAX_PATH);
+    if(!n||n>=MAX_PATH)return false;
+    auto leaf=wcsrchr(file,L'\\');
+    if(!leaf)return false;
+    ++leaf;
+    size_t room=MAX_PATH-size_t(leaf-file);
+    if(_snwprintf_s(leaf,room,_TRUNCATE,L"media_soviet\\editor\\%ls_%hs.png",prefix,key)<0)return false;
+    auto attributes=GetFileAttributesW(file);
+    if(attributes==INVALID_FILE_ATTRIBUTES||(attributes&FILE_ATTRIBUTE_DIRECTORY)){
+        host->log("BuildMenu missing icon %ls",file);return false;
+    }
+    return true;
+}
+using Press=bool(*)(void*);
+using Text=wchar_t*(*)(void*,int);
+void* originalTabs=nullptr;
+// Keep the live IAT slots. Plugins that load later can wrap these functions.
+struct Chain {
+    void** slot{};
+    void* last{};
+    const char* label{};
+    bool resolve(const char* name,size_t rva,size_t offset,const char* description){
+        label=description;
+        slot=host->findIatSlot(host->exeModule,"C3DDLL64.dll",name);
+        return bind(engine,name,rva)&&slot==reinterpret_cast<void**>(host->exeBase+offset)&&get();
+    }
+    void* get(){
+        auto target=*slot;
+        if(target!=last){
+            if(!known(target,label))return nullptr;
+            last=target;
+        }
+        return target;
+    }
+};
+Chain textChain,pressChain,consumeChain;
+wchar_t* sidebarTitle(void* language,int id){
+    auto text=reinterpret_cast<Text>(textChain.get());
+    auto result=text?text(language,id):nullptr;
+    sidebarHover.current=sidebar.find(id);
+    static wchar_t empty[]=L"";
+    if(sidebarHover.current)return sidebarHover.current->title;
+    return result?result:empty;
+}
+bool sidebarPress(void* input){
+    auto press=reinterpret_cast<Press>(pressChain.get());
+    bool pressed=press&&press(input);
+    if(!sidebarHover.current)return pressed;
+    auto consume=reinterpret_cast<Press>(consumeChain.get());
+    if(!consume){sidebarHover.current=nullptr;return false;}
+    return sidebarHover.press(pressed,host->exeBase[worldRva+0xff3]!=0,input,consume);
+}
+// During loader startup change only the RIP-relative slot of a verified
+// indirect call. Leave the import table and all other callers untouched.
+bool routeSidebarCall(unsigned char* site,void** expected,void* fn){
+    if(site[0]!=0xff||site[1]!=0x15)return false;
+    int32_t old;
+    memcpy(&old,site+2,sizeof old);
+    if(site+6+old!=reinterpret_cast<unsigned char*>(expected))return false;
+    auto slot=host->allocNear(site,sizeof fn);
+    if(!slot)return false;
+    auto delta=reinterpret_cast<intptr_t>(slot)-reinterpret_cast<intptr_t>(site+6);
+    if(delta<INT32_MIN||delta>INT32_MAX)return false;
+    int32_t disp=int32_t(delta);
+    memcpy(slot,&fn,sizeof fn);
+    DWORD previous,ignored;
+    if(!VirtualProtect(slot,sizeof fn,PAGE_READONLY,&ignored)||
+       !VirtualProtect(site,6,PAGE_EXECUTE_READWRITE,&previous))return false;
+    bool ok=site[0]==0xff&&site[1]==0x15&&!memcmp(site+2,&old,sizeof old);
+    if(ok)memcpy(site+2,&disp,sizeof disp);
+    VirtualProtect(site,6,previous,&ignored);
+    FlushInstructionCache(GetCurrentProcess(),site,6);
+    return ok;
+}
+void buildTabs(void* world){
+    reinterpret_cast<void(*)(void*)>(originalTabs)(world);
+    auto base=host->exeBase;
+    if(world!=base+worldRva)return;
+    auto& list=*reinterpret_cast<List*>(base+worldRva+0xc6a8);
+    if(*reinterpret_cast<void**>(base+worldRva+0xc6f0)||
+       list.end<=list.begin||list.end-list.begin>128*sizeof(Tab)||
+       !host->readablePtr(reinterpret_cast<void*>(list.begin),list.end-list.begin)){
+        host->log("BuildMenu skipped active or unreadable sidebar");return;
+    }
+    int added=sidebar.append(list,reinterpret_cast<PushTab>(base+0x46dc10));
+    host->log("BuildMenu sidebar inserted %d of %d actions",added,sidebar.count);
+}
+bool installSidebar(){
+    if(!ensureText()||!host->installInlineHook)return false;
+    auto b=host->exeBase;
+    static constexpr unsigned char prologue[]={0x48,0x8b,0xc4,0x55,0x57,0x41,0x54,0x41,0x56,0x41,0x57,0x48,0x8d,0x68,0xc8};
+    if(memcmp(b+0x303850,prologue,sizeof prologue)||
+       memcmp(b+0x46dc10,"\x40\x57\x48\x83\xec\x30\x48\xc7\x44\x24\x20\xfe\xff\xff\xff",15)||
+       memcmp(b+0x33e383,"\xff\x15\xa7\x35\x57\x00",6)||
+       memcmp(b+0x33e3db,"\xff\x15\x77\x35\x57\x00\x84\xc0",8)||
+       memcmp(b+0x33e3e9,"\x41\x80\xbe\xf3\x0f\x00\x00\x00",8))return false;
+    if(!host->allocNear||
+       !textChain.resolve("?GetString@C3D_LANGUAGE@@QEAAPEA_WH@Z",0x97ff0,0x8b1930,"sidebar text")||
+       !pressChain.resolve("?GetMouseLeftPress@C3D_INPUT@@QEAA_NXZ",0x4d410,0x8b1958,"sidebar press")||
+       !consumeChain.resolve("?GetMouseLeftPressAOff@C3D_INPUT@@QEAA_NXZ",0x4d530,0x8b1950,"sidebar consume")||
+       !routeSidebarCall(b+0x33e383,textChain.slot,reinterpret_cast<void*>(sidebarTitle))||
+       !routeSidebarCall(b+0x33e3db,pressChain.slot,reinterpret_cast<void*>(sidebarPress)))return false;
+    return host->installInlineHook(b+0x303850,reinterpret_cast<void*>(buildTabs),&originalTabs,
+                                   prologue,sizeof prologue,"BuildMenu sidebar builder")!=0;
+}
+int registerSidebarAction(const TsmSidebarAction* action){
+    if(!sidebar.add(action)){
+        host->log("BuildMenu rejected invalid, duplicate or late sidebar action");return 0;
+    }
+    if(!iconReady(action->id,L"maintab")){
+        --sidebar.count;return 0;
+    }
+    static const bool ready=installSidebar();
+    if(!ready){
+        --sidebar.count;
+        host->log("BuildMenu sidebar unavailable. Check game bindings and other hooks.");
+        return 0;
+    }
+    host->log("BuildMenu accepted sidebar action %s",action->id);
+    return 1;
 }
 bool categoryReady(const char* key){
     auto b=host->exeBase;
@@ -192,19 +327,7 @@ bool categoryReady(const char* key){
        memcmp(b+0x54f20,"\x48\x89\x5c\x24\x10\x48\x89\x74\x24\x18\x57\x48\x81\xec\x50\x01",16)){
         host->log("BuildMenu category bindings changed. Skipped %s",key);return false;
     }
-    wchar_t file[MAX_PATH]{};
-    DWORD n=GetModuleFileNameW(nullptr,file,MAX_PATH);
-    if(!n||n>=MAX_PATH)return false;
-    auto leaf=wcsrchr(file,L'\\');
-    if(!leaf)return false;
-    ++leaf;
-    size_t room=MAX_PATH-size_t(leaf-file);
-    if(_snwprintf_s(leaf,room,_TRUNCATE,L"media_soviet\\editor\\bottomtab_%hs.png",key)<0)return false;
-    auto attributes=GetFileAttributesW(file);
-    if(attributes==INVALID_FILE_ATTRIBUTES||(attributes&FILE_ATTRIBUTE_DIRECTORY)){
-        host->log("BuildMenu missing category icon %ls",file);return false;
-    }
-    return true;
+    return iconReady(key,L"bottomtab");
 }
 int registerButton(const TsmBuildMenuItem* item,int title,int position,const wchar_t* categoryTitle=nullptr){
     int before=registry.customCount;
@@ -231,7 +354,7 @@ int registerNative(const TsmBuildMenuItem* item,int title,int position){
 int registerCategoryItem(const TsmBuildMenuItem* item,const wchar_t* title){
     return title?registerButton(item,0,-1,title):0;
 }
-const TsmBuildMenuApi api{sizeof(api),registerItem,registerNative,registerCategoryItem};
+const TsmBuildMenuApi api{sizeof(api),registerItem,registerNative,registerCategoryItem,registerSidebarAction};
 }
 extern "C" __declspec(dllexport) unsigned TsmPluginApiVersion(){return TSM_API_VERSION;}
 extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInfo* info){
@@ -240,6 +363,6 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->engineModule||!h->exeBase||!h->exeModule)return 1;
     host=h;
     info->name="BuildMenu";
-    info->version="1.2.0";
+    info->version="1.3.0";
     return h->provide(TSM_SERVICE_BUILDMENU,TSM_BUILDMENU_VERSION,&api)?0:1;
 }

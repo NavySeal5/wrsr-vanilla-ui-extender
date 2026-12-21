@@ -1,6 +1,6 @@
-# BuildMenu 1.2.0
+# BuildMenu 1.3.0
 
-BuildMenu adds construction categories, sections and buttons in Workers & Resources 1.2.0.9.
+BuildMenu adds [left sidebar actions](SIDEBAR.md), construction categories, sections and buttons in Workers & Resources 1.3.0.9.
 It uses TesmioLoader API 4. Build with Visual Studio 2022 and PowerShell.
 Run ./build.ps1 -Sdk PATH with the loader src directory. The script runs the local tests.
 

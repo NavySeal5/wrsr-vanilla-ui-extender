@@ -43,6 +43,12 @@ Example examples[]={
     {"buildmenu_demo_1","buildmenu_demo.start",L"Demo A",50,10,"gui/buildmenu_demo_1.png",
      L"1   Demo A\n\nThis section precedes Dams."}
 };
+Example sidebarExamples[]={
+    {"buildmenu_demo_b",nullptr,L"BuildMenu Demo B",0,20,nullptr,
+     L"B   Sidebar action\n\nThis is the second action in the left sidebar demo."},
+    {"buildmenu_demo_a",nullptr,L"BuildMenu Demo A",0,10,nullptr,
+     L"A   Sidebar action\n\nThe game loaded this button in the left sidebar."}
+};
 volatile LONG openDialog=0;
 DWORD WINAPI show(void* context){
     MessageBoxW(nullptr,static_cast<Example*>(context)->message,L"BuildMenu Demo",
@@ -67,14 +73,18 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->log||!h->consume)return 1;
     host=h;
     info->name="BuildMenuDemo";
-    info->version="1.2.0";
+    info->version="1.3.0";
     return 0;
 }
 extern "C" __declspec(dllexport) int TsmPluginStart(){
     auto api=static_cast<const TsmBuildMenuApi*>(host->consume(TSM_SERVICE_BUILDMENU,TSM_BUILDMENU_VERSION));
-    if(!api||api->structSize<sizeof(*api)||!api->registerItem||!api->registerNative||!api->registerCategoryItem){
-        host->log("BuildMenuDemo needs BuildMenu 1.2. Enable BuildMenu.dll and restart.");
+    if(!api||api->structSize<sizeof(*api)||!api->registerItem||!api->registerNative||!api->registerCategoryItem||!api->registerSidebarAction){
+        host->log("BuildMenuDemo needs BuildMenu 1.3. Enable BuildMenu.dll and restart.");
         return 0;
+    }
+    for(auto& e:sidebarExamples){
+        TsmSidebarAction action{sizeof(action),e.id,e.title,e.order,clicked,&e};
+        if(!api->registerSidebarAction(&action))host->log("BuildMenuDemo rejected sidebar action %s",e.id);
     }
     for(auto& e:examples){
         TsmBuildMenuItem item{sizeof(item),e.id,e.category,e.section,e.title,e.icon,e.group,e.order,clicked,&e};

@@ -1,11 +1,33 @@
 # Left sidebar investigation
 
-## Finding
+## Sidebar actions in BuildMenu 1.3
 
-The left sidebar uses a separate main tab list. A plugin can probably add a
-native icon and handle its click. The construction service cannot insert that
-record through its existing category API. A custom panel also needs code for
-drawing, focus, input and closing. No sidebar hooks are installed in 1.2.
+Use the version 1 service from TsmPluginStart. Check the function table size
+before you read the new entry. Supply a callback that queues work and returns
+immediately. The callback and context must stay valid until the game exits.
+
+```cpp
+TsmSidebarAction action{sizeof(action), "example_report", L"Republic report",
+                        10, onClick, userData};
+if (api && api->structSize >= offsetof(TsmBuildMenuApi, registerSidebarAction)
+                             + sizeof(api->registerSidebarAction)
+        && api->registerSidebarAction) {
+    int accepted = api->registerSidebarAction(&action);
+    // Check the return value and the loader log.
+}
+```
+
+Install a 96 × 96 PNG at `media_soviet/editor/maintab_example_report.png`.
+The suffix must match the action ID. Use a unique plugin prefix and 1 to 63
+lowercase ASCII letters, digits or underscores. Supply 1 to 63 UTF-16 units
+for the tooltip. The service copies both strings. It accepts up to 16 actions.
+It appends actions after the game entries in ascending order, with ID as the
+tie breaker. Duplicate IDs and missing icons fail registration. A collision
+with a native tab skips that action when the game builds the list.
+
+A click runs the callback without selecting a native panel. The plugin owns
+any dialog or panel it opens. The demo shows two independent actions. To test
+them, see [the demo instructions](DEMO.md).
 
 ## Evidence from the game files
 
@@ -32,23 +54,26 @@ full and 0x47ED50 to construct entries. It also calls 0x46DCD0 for child items.
 | +0x48 | Child vector with end at +0x50, read at 0x2B2041 |
 | +0x60 | Texture pointer stored at 0x2B200F and read at 0xC1330 |
 
-The loop at 0xC1215 uses the list at RVA 0xA2B5C8. The game compares keys
-and processes the click before it stores a pointer to the selected record at
-0xC164A (world + 0xC6F0). It calls the main tab click sound at 0xC1669.
-The code at 0x33C4C7 and 0x33C574 handles trade and population by name.
-Adding a key alone cannot define a new panel.
+## Normal play and the editor
 
-## Recommended first implementation
+The loop at 0xC1215 selects system and building editor keys. The regular
+sidebar uses a separate filtered list at 0x33C884. It adds a visible record
+pointer at 0x33CD21. The draw loop reads the texture at 0x33E138. After a
+hit, it gets the tooltip at 0x33E383 and checks for a press at 0x33E3DB.
+The native selection write follows at 0x33E454.
 
-1. Verify the list, item stride and selected pointer during clicks on Settings,
-   Population statistics and Economy and trade in a disposable republic.
-   Check the builder and texture loader order on startup and reload.
-2. Add a separate optional registerSidebarAction function. Accept a unique key,
-   title, icon and callback. Keep each action independent of category registration.
-3. Insert after the stock builder and before texture loading. Confirm that no
-   selected tab pointer survives a vector move. Keep all existing tabs in order.
-4. Handle only plugin keys before the game changes the active tab. Queue the
-   callback outside the input loop. Verify that one click gives one callback.
-5. Check Escape, paused play, map editor, existing panels, small screens and
-   UI scaling. Verify that no game tool receives the same click. Test custom
-   panels separately after the action works.
+BuildMenu appends with 0x46DC10 after the main tab builder returns. It skips
+an active list to protect the selected pointer. The native texture loader
+runs after the builder at 0xAEC70. The service routes the two normal sidebar
+calls through the current text and input import slots. This keeps later
+plugin hooks in the chain. For a registered action, the service checks the
+game input block and uses GetMouseLeftPressAOff to consume one press.
+The editor handler remains unchanged.
+
+## Verification
+
+The local tests use simulated tab records and mouse input. Check in a
+disposable republic with both small and large interface scales. Check the
+tooltips, Settings, Population statistics and Economy and trade. Check with
+a game tool active and after a reload. Look for "BuildMenu sidebar inserted"
+and "BuildMenuDemo clicked" in tesmioloader.log.

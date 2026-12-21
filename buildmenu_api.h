@@ -10,6 +10,14 @@ typedef struct TsmBuildMenuItem {
     void (*onClick)(void*);
     void* userData;
 } TsmBuildMenuItem;
+typedef struct TsmSidebarAction {
+    unsigned structSize;
+    const char* id;          // editor/maintab_<id>.png
+    const wchar_t* title;    // hover text
+    int order;
+    void (*onClick)(void*);
+    void* userData;
+} TsmSidebarAction;
 typedef struct TsmBuildMenuApi {
     unsigned structSize;
     int (*registerItem)(const TsmBuildMenuItem*);
@@ -20,4 +28,6 @@ typedef struct TsmBuildMenuApi {
     // Since 1.2. Declare the category and its item together, in any load order.
     // The game loads media_soviet/editor/bottomtab_<category>.png.
     int (*registerCategoryItem)(const TsmBuildMenuItem*,const wchar_t* categoryTitle);
+    // Since 1.3. Check structSize before use.
+    int (*registerSidebarAction)(const TsmSidebarAction*);
 } TsmBuildMenuApi;

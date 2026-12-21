@@ -5,11 +5,18 @@ This builds and tests the demo separately from the service.
 
 Close the game. Install BuildMenu.dll. Copy build/BuildMenuDemo.dll to
 tesmioloader/plugins and the twelve build/gui/buildmenu_demo_*.png files to
-media_soviet/gui. Copy build/editor/bottomtab_buildmenu_demo.png to media_soviet/editor.
+media_soviet/gui. Copy build/editor/bottomtab_buildmenu_demo.png and both
+build/editor/maintab_buildmenu_demo_*.png files to media_soviet/editor.
 Enable both DLLs and restart. No Workshop download is necessary.
 Enable Dynamic Rivers to see the Dam button between 2 and 3.
 
-Open a disposable republic. Find the blue list icon after Terrain tools.
+Open a disposable republic. Look for a teal **A** and a purple **B** in the
+left sidebar. Hover over each icon to see its title. Click each icon and
+close its dialog before the next click. Verify that Settings, Population
+statistics and Economy and trade still open. Reload the republic and check
+that each letter appears once.
+
+Find the blue list icon after Terrain tools.
 Select **BuildMenu Demo** and check both sections.
 
 | Section | Buttons |
@@ -45,4 +52,5 @@ It registers the buttons in reverse order to demonstrate how BuildMenu sorts the
 
 Disable BuildMenuDemo and restart to remove the test buttons. Keep BuildMenu enabled
 for Dynamic Rivers. To uninstall the demo, close the game and remove BuildMenuDemo.dll
-and its twelve numbered PNG files and category icon. Replace the same fourteen files to update the demo.
+and its twelve numbered PNG files, category icon and two sidebar icons.
+Replace the same sixteen files to update the demo.

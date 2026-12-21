@@ -36,3 +36,21 @@ try {
     }
     $tab.Save((Join-Path $PWD 'editor/bottomtab_buildmenu_demo.png'),[Drawing.Imaging.ImageFormat]::Png)
 } finally {$g.Dispose(); $tab.Dispose()}
+$letters=[Drawing.Font]::new('Arial',60,[Drawing.FontStyle]::Bold,[Drawing.GraphicsUnit]::Pixel)
+$center=[Drawing.StringFormat]::new()
+$center.Alignment=$center.LineAlignment=[Drawing.StringAlignment]::Center
+try {
+    foreach($key in 'a','b'){
+        $icon=[Drawing.Bitmap]::new(96,96)
+        $canvas=[Drawing.Graphics]::FromImage($icon)
+        try {
+            $canvas.SmoothingMode='AntiAlias'
+            $canvas.TextRenderingHint='AntiAliasGridFit'
+            $ink=if($key -eq 'a'){[Drawing.Brushes]::Teal}else{[Drawing.Brushes]::Indigo}
+            $canvas.FillEllipse([Drawing.Brushes]::White,2,2,92,92)
+            $canvas.FillEllipse($ink,6,6,84,84)
+            $canvas.DrawString($key.ToUpperInvariant(),$letters,[Drawing.Brushes]::White,[Drawing.PointF]::new(48,49),$center)
+            $icon.Save((Join-Path $PWD "editor/maintab_buildmenu_demo_$key.png"),[Drawing.Imaging.ImageFormat]::Png)
+        } finally {$canvas.Dispose(); $icon.Dispose()}
+    }
+} finally {$letters.Dispose(); $center.Dispose()}
