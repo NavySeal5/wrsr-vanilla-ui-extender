@@ -1,0 +1,18 @@
+param(
+    [string]$Sdk="$PSScriptRoot\..\earthworks-mod\external\TesmioLoader\src",
+    [string]$VS="$env:ProgramFiles\Microsoft Visual Studio\2022\Community"
+)
+$ErrorActionPreference='Stop'
+Import-Module "$VS\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+Enter-VsDevShell -VsInstallPath $VS -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
+New-Item -ItemType Directory -Force "$PSScriptRoot\build" | Out-Null
+Push-Location "$PSScriptRoot\build"
+try {
+    $flags='/nologo','/MT','/O2','/std:c++20','/EHsc','/permissive-','/DWIN32_LEAN_AND_MEAN','/DNOMINMAX',"/I$Sdk",'/W4','/WX'
+    & cl.exe @flags /LD /FeBuildMenu.dll ..\plugin.cpp bcrypt.lib
+    if($LASTEXITCODE){throw 'BuildMenu build failed'}
+    & cl.exe @flags /Fetest.exe ..\test.cpp
+    if($LASTEXITCODE){throw 'Test build failed'}
+    & .\test.exe
+    if($LASTEXITCODE){throw 'Test failed'}
+} finally {Pop-Location}
