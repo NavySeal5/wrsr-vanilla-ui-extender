@@ -1,4 +1,4 @@
-# Vanilla UI Extender 1.6.0
+# Vanilla UI Extender 1.7.0
 
 Vanilla UI Extender adds [extra buttons](#extra-buttons), [left sidebar actions](SIDEBAR.md), construction categories, sections and buttons in Workers & Resources 1.2.0.9.
 It uses TesmioLoader API 4. Build with Visual Studio 2022 and PowerShell.
@@ -217,3 +217,40 @@ identify one open section in one window. The ID changes after collapse and
 reopen. State expires after three seconds away or on building change.
 Do not pass exceptions across the DLL boundary. A negative or nonfinite
 height disables that section. The service updates the native scroll area.
+
+## Building section placement in 1.7
+
+Use the existing TsmBuildingSection descriptor. Register each ID once.
+The original registerBuildingSection function still selects the bottom group.
+
+```cpp
+bool afterStorage(const TsmVanillaUIExtenderApi* api, const TsmBuildingSection* s) {
+    if (!api || api->structSize < offsetof(TsmVanillaUIExtenderApi, registerBuildingSectionAt)
+            + sizeof(api->registerBuildingSectionAt) || !api->registerBuildingSectionAt)
+        return false;
+    return api->registerBuildingSectionAt(s, VUE_AFTER, "storage", VUE_FALLBACK_BOTTOM) != 0;
+}
+```
+
+| Placement | Anchor | Position |
+| --- | --- | --- |
+| VUE_TOP | nullptr | Before the first ordinary storage block or the start of the shared section list |
+| VUE_BEFORE | Name or section ID | Immediately before the anchor |
+| VUE_AFTER | Name or section ID | Immediately after the anchor |
+| VUE_BOTTOM | nullptr | After the shared native layout |
+
+The building title and building-specific controls can precede VUE_TOP.
+Use `storage` for the first ordinary storage block, `electricity` for the
+power block and `water_sewage` for the combined water and sewage block.
+The names `water` and `sewage` select the same block. Use the exact ID of a
+mod section, such as `mbf.modules`, to place a section next to it.
+The service accepts forward references and rejects cycles. Sections at
+the same position use order, then ID. If an anchor is missing or hidden,
+VUE_SKIP omits the section. VUE_FALLBACK_BOTTOM uses the bottom group.
+
+The verified SOVIET64.exe layout at RVA 0x72AC60 calls the power block
+at 0x7388E0 and the water block at 0x72AED0. Building-specific functions
+can call 0x73CDB0 several times before this layout. A separate call inside
+the shared layout draws the internal garbage stand. It is excluded from
+the storage anchor. Each additional hook checks the original instructions.
+An unavailable hook uses the missing anchor policy.

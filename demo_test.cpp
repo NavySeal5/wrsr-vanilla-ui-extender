@@ -7,13 +7,13 @@
 static menu::Registry registry;
 static menu::Sidebar sidebar;
 static menu::Place places[VUE_PLACE_COUNT];
-static TsmBuildingSection sections[2];
+static TsmBuildingSection sections[6];
 static int registered,lines;
 static void printLine(void*,void*,float x,float y,unsigned,const wchar_t* format,...){
     assert(x==112&&y==50+25*lines&&!wcscmp(format,L"%ls"));
     ++lines;
 }
-static bool available;
+static bool available,legacy;
 static void logLine(const char*,...){}
 static const void* consume(const char* name,unsigned version){
     assert(!strcmp(name,TSM_SERVICE_VANILLA_UI_EXTENDER)&&version==1);
@@ -30,7 +30,15 @@ static const void* consume(const char* name,unsigned version){
             assert(registered<2&&s->structSize==sizeof(*s)&&s->draw);
             sections[registered++]=*s;
             return 1;
+        },[](const TsmBuildingSection* s,int pos,const char* anchor,int missing){
+            constexpr int positions[]={VUE_AFTER,VUE_TOP,VUE_BOTTOM,VUE_AFTER,VUE_AFTER,VUE_BEFORE};
+            const char* anchors[]={"mbf.modules","","","storage","electricity","water_sewage"};
+            assert(registered<6&&pos==positions[registered]&&!strcmp(anchor?anchor:"",anchors[registered]));
+            assert(missing==(registered?VUE_SKIP:VUE_FALLBACK_BOTTOM));
+            sections[registered++]=*s;
+            return 1;
         }};
+    api.structSize=available&&legacy?unsigned(offsetof(TsmVanillaUIExtenderApi,registerBuildingSectionAt)):sizeof(api);
     return available?&api:nullptr;
 }
 int main(){
@@ -53,14 +61,19 @@ int main(){
         sidebar={};
         for(auto& place:places)place={};
         if(pass==1)assert(registry.add(&dam));
+        legacy=pass==0;
         registered=0;
         assert(!start());
-        assert(registered==2);
+        assert(registered==(legacy?2:6));
         auto& plant=sections[0];
         auto& details=sections[1];
         assert(plant.order>100&&details.order<100&&!details.visible&&plant.visible);
         TsmBuildingFrame frame{};
         frame.x=100;frame.y=50;frame.scale=1;frame.print=printLine;
+        for(int i=2;i<registered;++i){
+            lines=0;
+            assert(sections[i].draw(&frame,sections[i].userData)==25&&lines==1);
+        }
         frame.asset="factory_with_a_long_asset_name";
         lines=0;
         assert(!plant.visible(&frame,nullptr)&&details.draw(&frame,nullptr)==75&&lines==3);

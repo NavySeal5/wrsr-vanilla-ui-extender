@@ -26,13 +26,19 @@ start construction or change a map filter.
 
 ## Building sections
 
-Enable Vanilla UI Extender 1.6 or later. Select a completed building.
-Expand **Demo - Building details** to see its type and asset name.
-Long names use extra rows. Select a completed vanilla small or large heating
-plant to see **Demo - Heating plant** and its map coordinates.
-Expand and collapse each section separately. If Modules is available,
-it appears between the two demo sections. Other buildings show only the
-first demo section.
+Enable Vanilla UI Extender 1.7 and the demo. Select a completed building.
+Expand **Demo - Building details** at the first supported section. Long asset
+names use extra rows. Check **Demo - Bottom** at the end of the list.
+
+Select a warehouse with several storage blocks. Check for one **Demo - After
+storage** below the first block. On buildings with utilities, check **Demo -
+After electricity** and **Demo - Before water**. Each marker requires its
+native block. Expand and collapse the headings and check the scroll range.
+
+Select a vanilla small or large heating plant. **Demo - Heating plant** follows
+**Modules** if available. Otherwise it moves to the bottom group. Other
+buildings omit this marker. Version 1.6 shows the two original demo sections
+at the bottom without the extra placement markers.
 
 ## Construction menu
 

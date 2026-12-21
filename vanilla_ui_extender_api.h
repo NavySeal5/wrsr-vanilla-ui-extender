@@ -49,6 +49,8 @@ typedef struct TsmBuildingSection {
     float (*draw)(const TsmBuildingFrame*,void*); // Expanded body only. Return height used.
     void* userData;
 } TsmBuildingSection;
+enum VueSectionPlacement { VUE_BOTTOM, VUE_TOP, VUE_BEFORE, VUE_AFTER };
+enum VueMissingAnchor { VUE_FALLBACK_BOTTOM, VUE_SKIP };
 typedef struct TsmVanillaUIExtenderApi {
     unsigned structSize;
     int (*registerItem)(const TsmVanillaUIExtenderItem*);
@@ -69,4 +71,6 @@ typedef struct TsmVanillaUIExtenderApi {
     int (*registerPlaceAction)(int place,const TsmSidebarAction*);
     // Since 1.6. Append a collapsible section after the native sections.
     int (*registerBuildingSection)(const TsmBuildingSection*);
+    // Since 1.7. Anchor is a native name or another section ID, null for top/bottom.
+    int (*registerBuildingSectionAt)(const TsmBuildingSection*,int placement,const char* anchor,int missing);
 } TsmVanillaUIExtenderApi;

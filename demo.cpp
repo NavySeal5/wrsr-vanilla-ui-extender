@@ -108,6 +108,11 @@ float plantDetails(const TsmBuildingFrame* f,void*){
     text.line(buffer);
     return text.height;
 }
+float placementNote(const TsmBuildingFrame* f,void* data){
+    SectionText text{f};
+    text.line(static_cast<const wchar_t*>(data));
+    return text.height;
+}
 volatile LONG openDialog=0;
 DWORD WINAPI show(void* context){
     MessageBoxW(nullptr,static_cast<Example*>(context)->message,L"Vanilla UI Extender Demo",
@@ -132,7 +137,7 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->log||!h->consume)return 1;
     host=h;
     info->name="Vanilla UI Extender Demo";
-    info->version="1.6.0";
+    info->version="1.7.0";
     return 0;
 }
 extern "C" __declspec(dllexport) int TsmPluginStart(){
@@ -148,7 +153,26 @@ extern "C" __declspec(dllexport) int TsmPluginStart(){
             {sizeof(TsmBuildingSection),"vue_demo.plant",L"Demo - Heating plant",150,heatingPlant,plantDetails,nullptr},
             {sizeof(TsmBuildingSection),"vue_demo.details",L"Demo - Building details",50,nullptr,buildingDetails,nullptr}
         };
-        for(const auto& section:sections)
+        if(api->structSize>=offsetof(TsmVanillaUIExtenderApi,registerBuildingSectionAt)+sizeof(api->registerBuildingSectionAt)
+           &&api->registerBuildingSectionAt){
+            auto place=[&](const TsmBuildingSection& s,int pos,const char* anchor,int fallback){
+                if(!api->registerBuildingSectionAt(&s,pos,anchor,fallback))
+                    host->log("Vanilla UI Extender Demo rejected placement %s",s.id);
+            };
+            place(sections[0],VUE_AFTER,"mbf.modules",VUE_FALLBACK_BOTTOM);
+            place(sections[1],VUE_TOP,nullptr,VUE_SKIP);
+            struct Marker {const char* id;const wchar_t* title;int pos;const char* anchor;wchar_t text[64];};
+            static Marker markers[]={
+                {"vue_demo.end",L"Demo - Bottom",VUE_BOTTOM,nullptr,L"End of the section list"},
+                {"vue_demo.stores",L"Demo - After storage",VUE_AFTER,"storage",L"First storage block above"},
+                {"vue_demo.power",L"Demo - After electricity",VUE_AFTER,"electricity",L"Power information above"},
+                {"vue_demo.water",L"Demo - Before water",VUE_BEFORE,"water_sewage",L"Water and sewage below"}
+            };
+            for(auto& m:markers){
+                TsmBuildingSection s{sizeof(s),m.id,m.title,1000,nullptr,placementNote,m.text};
+                place(s,m.pos,m.anchor,VUE_SKIP);
+            }
+        }else for(const auto& section:sections)
             if(!api->registerBuildingSection(&section))
                 host->log("Vanilla UI Extender Demo rejected building section %s",section.id);
     }else host->log("Vanilla UI Extender Demo needs version 1.6 for building sections.");
