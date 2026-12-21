@@ -5,7 +5,7 @@ This builds and tests the demo separately from the service.
 
 Close the game. Install VanillaUIExtender.dll. Copy build/VanillaUIExtenderDemo.dll to
 tesmioloader/plugins and the seventeen build/gui/vue_demo_*.png files to
-media_soviet/gui. Copy build/editor/bottomtab_vue_demo.png and both
+media_soviet/gui. Copy build/editor/bottomtab_vue_demo.png and all ten
 build/editor/maintab_vue_demo_*.png files to media_soviet/editor.
 Enable both DLLs and restart. No Workshop download is necessary.
 Enable Dynamic Rivers to see the Dam button between 2 and 3.
@@ -15,6 +15,14 @@ left sidebar. Hover over each icon to see its title. Click each icon and
 close its dialog before the next click. Verify that Settings, Population
 statistics and Economy and trade still open. Reload the republic and check
 that each letter appears once.
+
+Check the [eight extra buttons](README.md#extra-buttons). Open each panel in turn.
+Check that only its letter appears. Click it and close the dialog.
+Check that the selected tab stays active. Check the vehicle filters.
+Expand the minimap and check M below the resource icons.
+Check G beside the grid controls. Check S with the settings open and closed.
+Repeat the checks at a different UI scale. Check that a click does not
+start construction or change a map filter.
 
 Find the blue list icon after Terrain tools.
 Select **Vanilla UI Extender Demo** and check both sections.
@@ -55,5 +63,5 @@ It registers the buttons in reverse order to demonstrate how Vanilla UI Extender
 
 Disable Vanilla UI Extender Demo and restart to remove the test buttons. Keep Vanilla UI Extender enabled
 for Dynamic Rivers. To uninstall the demo, close the game and remove VanillaUIExtenderDemo.dll
-and its seventeen numbered PNG files, category icon and two sidebar icons.
-Replace the same twenty-one files to update the demo.
+and its seventeen numbered PNG files, category icon and ten action icons.
+Replace the same twenty-nine files to update the demo.

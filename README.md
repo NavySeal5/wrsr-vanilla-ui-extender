@@ -1,6 +1,6 @@
-# Vanilla UI Extender 1.4.1
+# Vanilla UI Extender 1.5.0
 
-Vanilla UI Extender adds [left sidebar actions](SIDEBAR.md), construction categories, sections and buttons in Workers & Resources 1.2.0.9.
+Vanilla UI Extender adds [extra buttons](#extra-buttons), [left sidebar actions](SIDEBAR.md), construction categories, sections and buttons in Workers & Resources 1.2.0.9.
 It uses TesmioLoader API 4. Build with Visual Studio 2022 and PowerShell.
 Run ./build.ps1 -Sdk PATH with the loader src directory. The script runs the local tests.
 
@@ -141,3 +141,40 @@ is 128 choices across all groups. No further nesting is available.
 The game binds the first choice at RVA 0x54DF0. The native builder adds
 tool pointers with 0x20C00. The draw loop checks the list length at 0x9BB01.
 Both paths at 0x9BF50 and 0x9BFDD use the existing selection hook.
+
+## Extra buttons
+
+Use `registerPlaceAction` in plugin Start. Version 1.5 adds this function
+at the end of the service table. Check the table size before use.
+The active game tab stays selected. Your callback supplies the action or window.
+
+| Location | Value | Demo icon |
+| --- | --- | --- |
+| Economy and trade | VUE_ECONOMY | E |
+| List of vehicles and buildings | VUE_VEHICLES | V |
+| List of lines | VUE_LINES | L |
+| Overlays | VUE_OVERLAYS | O |
+| Automatic vehicle replacement | VUE_REPLACEMENT | R |
+| Minimap resource column | VUE_MINIMAP | M |
+| Grid and view controls | VUE_VIEW | G |
+| Construction settings, open or closed | VUE_BUILD_SETTINGS | S |
+
+```cpp
+TsmSidebarAction action{sizeof(action), "example_report", L"Report", 10, openReport, nullptr};
+if (api && api->structSize >= offsetof(TsmVanillaUIExtenderApi, registerPlaceAction)
+        + sizeof(api->registerPlaceAction) && api->registerPlaceAction) {
+    int accepted = api->registerPlaceAction(VUE_ECONOMY, &action);
+}
+```
+
+Install `media_soviet/editor/maintab_example_report.png` for this example.
+Use a unique ID per location. Use lowercase ASCII letters, digits and underscores.
+Use 1 to 63 characters for each ID and title. Keep callbacks and contexts
+available until exit. A return value of zero indicates rejection.
+The lowest order comes first. The ID determines the order for equal values.
+
+The minimap has two slots. Each other location accepts four buttons.
+The first two Economy buttons use the space after the tabs. Other panel
+buttons extend the row past the right edge to clear the game controls.
+Buttons outside the screen width are hidden. The two toolbars extend to the left.
+Test with your UI scale before release.

@@ -2,10 +2,11 @@
 #include <cassert>
 #include <cstdio>
 #include "tesmio_api.h"
-#include "sidebar.h"
+#include "places.h"
 
 static menu::Registry registry;
 static menu::Sidebar sidebar;
+static menu::Place places[VUE_PLACE_COUNT];
 static bool available;
 static void logLine(const char*,...){}
 static const void* consume(const char* name,unsigned version){
@@ -16,6 +17,9 @@ static const void* consume(const char* name,unsigned version){
         [](const TsmSidebarAction* p){return int(sidebar.add(p));},
         [](const char* parent,const TsmVanillaUIExtenderChoice* opts,unsigned n){
             return int(registry.attach(parent,opts,n,[](menu::List*,menu::Tool* const*){}));
+        },[](int target,const TsmSidebarAction* p){
+            assert(target>=0&&target<VUE_PLACE_COUNT);
+            return int(places[target].add(target,p));
         }};
     return available?&api:nullptr;
 }
@@ -37,10 +41,32 @@ int main(){
     for(int pass=0;pass<3;++pass){
         registry={};
         sidebar={};
+        for(auto& place:places)place={};
         if(pass==1)assert(registry.add(&dam));
         assert(!start());
         if(pass==2)assert(registry.add(&dam));
         assert(sidebar.count==2);
+        for(int i=0;i<VUE_PLACE_COUNT;++i){
+            auto& p=places[i];
+            assert(p.entries.count==1);
+            auto& a=p.entries.actions[0];
+            assert(a.click&&a.context&&a.key[9]=="evlormgs"[i]);
+            char file[128];
+            sprintf_s(file,"editor/maintab_%s.png",a.key);
+            assert(GetFileAttributesA(file)!=INVALID_FILE_ATTRIBUTES);
+            TsmSidebarAction next{sizeof(next),"other",L"Test",1,a.click,a.context};
+            assert(p.add(i,&next)&&!p.add(i,&next));
+            next.id="third";
+            assert(p.add(i,&next)==(i!=VUE_MINIMAP));
+            p.seal();
+            assert(!strcmp(p.entries.actions[0].key,"other")&&!p.add(i,&next));
+            for(float scale:{.75f,1.f,1.5f}){
+                auto r=menu::cell(i,0,800*scale,50*scale,55*scale,scale);
+                auto s=menu::cell(i,1,800*scale,50*scale,55*scale,scale);
+                assert(r.contains(r.x,r.y)&&!r.contains(r.x+r.size,r.y));
+                assert(!r.contains(s.x,s.y)&&!s.contains(r.x,r.y));
+            }
+        }
         for(int i=0;i<2;++i){
             auto& action=sidebar.actions[i];
             assert(action.click&&action.context&&action.order==(2-i)*10);
@@ -92,5 +118,5 @@ int main(){
             assert(GetFileAttributesA(icon)!=INVALID_FILE_ATTRIBUTES);
         }
     }
-    puts("PASS demo DLL, five native targets, missing service, both Dam orders and new category, two sections, five level 3 choices, two sidebar actions and all icon paths");
+    puts("PASS demo DLL, five native targets, missing service, both Dam orders and new category, two sections, five level 3 choices, two sidebar actions, eight UI locations and all icon paths");
 }

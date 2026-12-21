@@ -1,0 +1,50 @@
+#pragma once
+#include "sidebar.h"
+
+namespace menu {
+struct Place {
+    Sidebar entries{};
+    void* textures[16]{};
+    bool add(int target,const TsmSidebarAction* action){
+        // The resource strip has two empty cells between bauxite and text.
+        return entries.count<(target==VUE_MINIMAP?2:4)&&entries.add(action);
+    }
+    void seal(){
+        auto& s=entries;
+        std::sort(s.actions,s.actions+s.count,[](const Action& a,const Action& b){
+            return a.order!=b.order?a.order<b.order:strcmp(a.key,b.key)<0;
+        });
+        s.sealed=true;
+    }
+};
+inline int panelTarget(int title){
+    switch(title){
+    case 1500:return VUE_ECONOMY;
+    case 8000:return VUE_VEHICLES;
+    case 8080:return VUE_LINES;
+    case 59027:return VUE_OVERLAYS;
+    case 4206:return VUE_REPLACEMENT;
+    default:return -1;
+    }
+}
+struct Cell {
+    float x,y,size;
+    bool contains(float px,float py)const{
+        return px>=x&&py>=y&&px<x+size&&py<y+size;
+    }
+};
+// Panel origin is the right edge and the bottom of the title strip.
+// Other origins are the top left of a native icon.
+inline Cell cell(int target,int index,float x,float y,float width,float scale){
+    float i=float(index);
+    if(target==VUE_MINIMAP)
+        return {x+.06f*width,y+(1.06f+i)*width,.88f*width};
+    if(target>=VUE_VIEW)
+        return {x-(72+48*i)*scale,y,40*scale};
+    if(target==VUE_ECONOMY&&index<2)
+        return {x-(140-64*i)*scale,y+15*scale,56*scale};
+    if(target==VUE_ECONOMY)i-=2;
+    // Keep the filters and native tab hit boxes intact on full rows.
+    return {x+(4+56*i)*scale,y+15*scale,52*scale};
+}
+}

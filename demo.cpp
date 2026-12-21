@@ -56,6 +56,17 @@ Example sidebarExamples[]={
     {"vue_demo_a",nullptr,L"Vanilla UI Extender Demo A",0,10,nullptr,
      L"A   Sidebar action\n\nThe game loaded this button in the left sidebar."}
 };
+Example places[]={
+    {"vue_demo_e",nullptr,L"Economy and trade",0,10,nullptr,L"E   Economy and trade\n\nThis button runs a mod action."},
+    {"vue_demo_v",nullptr,L"Vehicles and buildings",0,10,nullptr,L"V   Vehicles and buildings\n\nThis button runs a mod action."},
+    {"vue_demo_l",nullptr,L"Lines",0,10,nullptr,L"L   Lines\n\nThis button runs a mod action."},
+    {"vue_demo_o",nullptr,L"Overlays",0,10,nullptr,L"O   Overlays\n\nThis button runs a mod action."},
+    {"vue_demo_r",nullptr,L"Automatic vehicle replacement",0,10,nullptr,L"R   Automatic vehicle replacement\n\nThis button runs a mod action."},
+    {"vue_demo_m",nullptr,L"Minimap",0,10,nullptr,L"M   Minimap\n\nThis button runs a mod action."},
+    {"vue_demo_g",nullptr,L"Grid and view tools",0,10,nullptr,L"G   Grid and view tools\n\nThis button runs a mod action."},
+    {"vue_demo_s",nullptr,L"Construction settings",0,10,nullptr,L"S   Construction settings\n\nThis button runs a mod action."},
+};
+static_assert(sizeof(places)/sizeof(places[0])==VUE_PLACE_COUNT);
 volatile LONG openDialog=0;
 DWORD WINAPI show(void* context){
     MessageBoxW(nullptr,static_cast<Example*>(context)->message,L"Vanilla UI Extender Demo",
@@ -80,14 +91,19 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->log||!h->consume)return 1;
     host=h;
     info->name="Vanilla UI Extender Demo";
-    info->version="1.4.1";
+    info->version="1.5.0";
     return 0;
 }
 extern "C" __declspec(dllexport) int TsmPluginStart(){
     auto api=static_cast<const TsmVanillaUIExtenderApi*>(host->consume(TSM_SERVICE_VANILLA_UI_EXTENDER,TSM_VANILLA_UI_EXTENDER_VERSION));
-    if(!api||api->structSize<sizeof(*api)||!api->registerItem||!api->registerNative||!api->registerCategoryItem||!api->registerSidebarAction||!api->registerChoices){
-        host->log("Vanilla UI Extender Demo needs Vanilla UI Extender 1.4. Enable VanillaUIExtender.dll and restart.");
+    if(!api||api->structSize<sizeof(*api)||!api->registerItem||!api->registerNative||!api->registerCategoryItem||!api->registerSidebarAction||!api->registerChoices||!api->registerPlaceAction){
+        host->log("Vanilla UI Extender Demo needs Vanilla UI Extender 1.5. Enable VanillaUIExtender.dll and restart.");
         return 0;
+    }
+    for(int i=0;i<VUE_PLACE_COUNT;++i){
+        auto& e=places[i];
+        TsmSidebarAction action{sizeof(action),e.id,e.title,e.order,clicked,&e};
+        if(!api->registerPlaceAction(i,&action))host->log("Vanilla UI Extender Demo rejected %s",e.id);
     }
     for(auto& e:sidebarExamples){
         TsmSidebarAction action{sizeof(action),e.id,e.title,e.order,clicked,&e};

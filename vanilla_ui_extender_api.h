@@ -24,6 +24,10 @@ typedef struct TsmVanillaUIExtenderChoice {
     void (*onClick)(void*);
     void* userData;
 } TsmVanillaUIExtenderChoice;
+enum VuePlace {
+    VUE_ECONOMY, VUE_VEHICLES, VUE_LINES, VUE_OVERLAYS, VUE_REPLACEMENT,
+    VUE_MINIMAP, VUE_VIEW, VUE_BUILD_SETTINGS, VUE_PLACE_COUNT
+};
 typedef struct TsmVanillaUIExtenderApi {
     unsigned structSize;
     int (*registerItem)(const TsmVanillaUIExtenderItem*);
@@ -40,4 +44,6 @@ typedef struct TsmVanillaUIExtenderApi {
     // The array specifies display order. A successful call replaces the
     // direct action with a group. The parent is absent from level 3.
     int (*registerChoices)(const char* parentId,const TsmVanillaUIExtenderChoice* choices,unsigned count);
+    // Since 1.5. Check structSize. Actions keep the native tab selected.
+    int (*registerPlaceAction)(int place,const TsmSidebarAction*);
 } TsmVanillaUIExtenderApi;
