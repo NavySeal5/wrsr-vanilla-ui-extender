@@ -4,11 +4,23 @@ Run ./build_demo.ps1 with the same -Sdk and -VS options as build.ps1.
 This builds and tests the demo separately from the service.
 
 Close the game. Install BuildMenu.dll. Copy build/BuildMenuDemo.dll to
-tesmioloader/plugins and the nine build/gui/buildmenu_demo_*.png files to
-media_soviet/gui. Enable both DLLs and restart. No Workshop download is necessary.
+tesmioloader/plugins and the twelve build/gui/buildmenu_demo_*.png files to
+media_soviet/gui. Copy build/editor/bottomtab_buildmenu_demo.png to media_soviet/editor.
+Enable both DLLs and restart. No Workshop download is necessary.
 Enable Dynamic Rivers to see the Dam button between 2 and 3.
 
-Open Plumbing in a disposable republic. Check these five existing sections first.
+Open a disposable republic. Find the blue list icon after Terrain tools.
+Select **BuildMenu Demo** and check both sections.
+
+| Section | Buttons |
+| --- | --- |
+| Planning | 10, 11 |
+| Inspection | 12 |
+
+Click each button. Check that the dialog shows its number. Close and reopen
+the menu, then reload the republic. Check that the category appears only once.
+Check both toolbar positions and verify that the CIV entry still appears in the editor.
+Check these five existing sections.
 
 | Category | Original section | Demo button | Position |
 | --- | --- | --- | --- |
@@ -33,4 +45,4 @@ It registers the buttons in reverse order to demonstrate how BuildMenu sorts the
 
 Disable BuildMenuDemo and restart to remove the test buttons. Keep BuildMenu enabled
 for Dynamic Rivers. To uninstall the demo, close the game and remove BuildMenuDemo.dll
-and its nine numbered PNG files. Replace the same ten files to update the demo.
+and its twelve numbered PNG files and category icon. Replace the same fourteen files to update the demo.

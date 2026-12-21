@@ -17,4 +17,7 @@ typedef struct TsmBuildMenuApi {
     // the original section. -1 appends. Only itemOrder orders ties.
     // The native title replaces section, sectionTitle and sectionOrder.
     int (*registerNative)(const TsmBuildMenuItem*,int titleId,int position);
+    // Since 1.2. Declare the category and its item together, in any load order.
+    // The game loads media_soviet/editor/bottomtab_<category>.png.
+    int (*registerCategoryItem)(const TsmBuildMenuItem*,const wchar_t* categoryTitle);
 } TsmBuildMenuApi;

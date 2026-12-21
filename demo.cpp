@@ -1,5 +1,6 @@
 #include <windows.h>
 #include <cstddef>
+#include <cstring>
 #include "tesmio_api.h"
 #include "buildmenu_api.h"
 
@@ -17,6 +18,12 @@ struct Example {
 };
 // Register in reverse order to demonstrate that the service sorts the buttons.
 Example examples[]={
+    {"buildmenu_demo_12","demo.inspect",L"Inspection",20,10,"gui/buildmenu_demo_12.png",
+     L"12   BuildMenu Demo / Inspection\n\nThis is the second section in a new category.","buildmenu_demo"},
+    {"buildmenu_demo_11","demo.plan",L"Planning",10,20,"gui/buildmenu_demo_11.png",
+     L"11   BuildMenu Demo / Planning\n\nThis is the second button in Planning.","buildmenu_demo"},
+    {"buildmenu_demo_10","demo.plan",L"Planning",10,10,"gui/buildmenu_demo_10.png",
+     L"10   BuildMenu Demo / Planning\n\nThis is the first button in a new category.","buildmenu_demo"},
     {"buildmenu_demo_9",nullptr,nullptr,0,10,"gui/buildmenu_demo_9.png",
      L"9   Heating / Heating plants\n\nLast in this section.","heatpipes",0x105ef,-1},
     {"buildmenu_demo_8",nullptr,nullptr,0,10,"gui/buildmenu_demo_8.png",
@@ -60,18 +67,19 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->log||!h->consume)return 1;
     host=h;
     info->name="BuildMenuDemo";
-    info->version="1.1.0";
+    info->version="1.2.0";
     return 0;
 }
 extern "C" __declspec(dllexport) int TsmPluginStart(){
     auto api=static_cast<const TsmBuildMenuApi*>(host->consume(TSM_SERVICE_BUILDMENU,TSM_BUILDMENU_VERSION));
-    if(!api||api->structSize<sizeof(*api)||!api->registerItem||!api->registerNative){
-        host->log("BuildMenuDemo needs BuildMenu 1.1. Enable BuildMenu.dll and restart.");
+    if(!api||api->structSize<sizeof(*api)||!api->registerItem||!api->registerNative||!api->registerCategoryItem){
+        host->log("BuildMenuDemo needs BuildMenu 1.2. Enable BuildMenu.dll and restart.");
         return 0;
     }
     for(auto& e:examples){
         TsmBuildMenuItem item{sizeof(item),e.id,e.category,e.section,e.title,e.icon,e.group,e.order,clicked,&e};
-        int accepted=e.nativeTitle?api->registerNative(&item,e.nativeTitle,e.position):api->registerItem(&item);
+        int accepted=!strcmp(e.category,"buildmenu_demo")?api->registerCategoryItem(&item,L"BuildMenu Demo"):
+                     e.nativeTitle?api->registerNative(&item,e.nativeTitle,e.position):api->registerItem(&item);
         if(!accepted)host->log("BuildMenuDemo rejected item %s",e.id);
     }
     return 0;

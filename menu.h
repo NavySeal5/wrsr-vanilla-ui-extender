@@ -40,15 +40,53 @@ struct Button {
     void (*click)(void*){};
     void* context{};
 };
+constexpr int categoryBase=titleBase+0x100;
+struct NewCategory {
+    Category category{};
+    char key[64]{};
+    wchar_t title[128]{};
+};
+struct NativeCategory {
+    char key[64];
+    void* texture;
+    int title,padding;
+    List items,titles,ends;
+    int group;
+    float color[4];
+    int tail;
+};
+static_assert(sizeof(NativeCategory)==0xb0&&offsetof(NativeCategory,items)==0x50&&
+              offsetof(NativeCategory,group)==0x98&&offsetof(NativeCategory,color)==0x9c);
 struct Registry {
+    NewCategory custom[16]{};
+    int customCount{};
+    bool addCategoryItem(const TsmBuildMenuItem* p,const wchar_t* title){
+        if(sealed||!p||p->structSize<sizeof(*p)||!p->category||!*p->category||
+           strlen(p->category)>=64||!title||!*title||wcslen(title)>=128||lookup(p->category))return false;
+        for(auto c=p->category;*c;++c)
+            if(!((*c>='a'&&*c<='z')||(*c>='0'&&*c<='9')||*c=='_'))return false;
+        for(int i=0;i<customCount;++i){
+            auto& current=custom[i];
+            if(!strcmp(current.key,p->category))
+                return !wcscmp(current.title,title)&&add(p,0,-1,&current.category);
+        }
+        if(customCount==16)return false;
+        auto& next=custom[customCount];
+        strcpy_s(next.key,p->category);
+        wcscpy_s(next.title,title);
+        next.category.key=next.key;
+        if(!add(p,0,-1,&next.category))return false;
+        ++customCount;
+        return true;
+    }
     Button buttons[64]{};
     int count{};
     bool sealed{};
-    bool add(const TsmBuildMenuItem* p,int native=0,int position=-1){
+    bool add(const TsmBuildMenuItem* p,int native=0,int position=-1,const Category* customTarget=nullptr){
         if(sealed||count==64||!p||p->structSize<sizeof(*p)||!p->onClick||
            !p->category||!p->id||!*p->id||strlen(p->id)>=64||
            !p->icon||!*p->icon||strlen(p->icon)>=512)return false;
-        auto category=lookup(p->category);
+        auto category=customTarget?customTarget:lookup(p->category);
         if(!category)return false;
         if(native){
             bool valid=false;
@@ -124,6 +162,27 @@ struct Registry {
         memmove(now+index+1,now+index,(n-index)*sizeof(Item));
         now[index]=added;
     }
+    int populate(const Category& category,List& items,List& titles,List& ends,
+                 Append push,Bind bind,PushInt pushInt,int n=0,int added=0){
+        for(int i=0;i<count;){
+            auto& first=buttons[i];
+            if(first.category!=&category||first.nativeTitle){++i;continue;}
+            int title=titleBase+i;
+            do {
+                if(!n&&!added){
+                    // Same neutral binding as the native utility commands.
+                    Item entry{};
+                    bind(&entry,&buttons[i].tool,0x947,0);
+                    push(&items,&entry);
+                }else insertAt(items,n+added,n+added-1,buttons[i].tool,push,bind);
+                ++i;++added;
+            }while(i<count&&buttons[i].category==&category&&!strcmp(first.section,buttons[i].section));
+            int end=n+added;
+            pushInt(&titles,&title);
+            pushInt(&ends,&end);
+        }
+        return added;
+    }
     int apply(const Category& category,List& items,List& titles,List& ends,
               Append push,Bind bind,PushInt pushInt){
         seal();
@@ -164,20 +223,51 @@ struct Registry {
             }
             if(here)for(int k=j;k<sections;++k)stops[k]+=here;
         }
-        // Title and end pointers can move from this point on.
-        for(int i=0;i<count;){
-            auto& first=buttons[i];
-            if(first.category!=&category||first.nativeTitle){++i;continue;}
-            int title=titleBase+i;
-            do {
-                insertAt(items,n+added,n+added-1,buttons[i].tool,push,bind);
-                ++i;++added;
-            }while(i<count&&buttons[i].category==&category&&!strcmp(first.section,buttons[i].section));
-            int end=n+added;
-            pushInt(&titles,&title);
-            pushInt(&ends,&end);
-        }
-        return added;
+        return populate(category,items,titles,ends,push,bind,pushInt,n,added);
     }
 };
+using Create=NativeCategory*(*)(NativeCategory*);
+using Destroy=void(*)(NativeCategory*);
+using PushCategory=void(*)(List*,NativeCategory*);
+using Initialize=void(*)(NativeCategory*,const char*,int,int,const float*);
+struct Builders {
+    Create create;
+    Destroy destroy;
+    PushCategory pushCategory;
+    Initialize initialize;
+    Append push;
+    Bind bind;
+    PushInt pushInt;
+};
+inline int appendCategories(Registry& r,List& list,const Builders& f){
+    r.seal();
+    int added=0;
+    for(int i=0;i<r.count;++i){
+        auto category=r.buttons[i].category;
+        if(i&&r.buttons[i-1].category==category)continue;
+        int id=0;
+        while(id<r.customCount&&category!=&r.custom[id].category)++id;
+        if(id==r.customCount)continue;
+        auto records=reinterpret_cast<NativeCategory*>(list.begin);
+        size_t n=(list.end-list.begin)/sizeof(NativeCategory);
+        if(n<2||n>=128||strncmp(records[n-1].key,"editor_civ",64))return -1;
+        bool exists=false;
+        for(size_t j=0;j<n;++j)if(!strncmp(records[j].key,category->key,64))exists=true;
+        if(exists)continue;
+        NativeCategory temp{};
+        f.create(&temp);
+        f.pushCategory(&list,&temp);
+        f.destroy(&temp);
+        // The game can move the vector. The last slot is editor-only.
+        records=reinterpret_cast<NativeCategory*>(list.begin);
+        std::swap(records[n-1],records[n]);
+        auto& entry=records[n-1];
+        auto& previous=records[n-2];
+        alignas(16) float color[4];
+        memcpy(color,previous.color,sizeof color);
+        f.initialize(&entry,category->key,categoryBase+id,previous.group,color);
+        added+=r.populate(*category,entry.items,entry.titles,entry.ends,f.push,f.bind,f.pushInt);
+    }
+    return added;
+}
 }

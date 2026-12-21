@@ -10,7 +10,8 @@ static void logLine(const char*,...){}
 static const void* consume(const char* name,unsigned version){
     assert(!strcmp(name,TSM_SERVICE_BUILDMENU)&&version==1);
     static TsmBuildMenuApi api{sizeof(api),[](const TsmBuildMenuItem* p){return int(registry.add(p));},
-        [](const TsmBuildMenuItem* p,int title,int gap){return int(registry.add(p,title,gap));}};
+        [](const TsmBuildMenuItem* p,int title,int gap){return int(registry.add(p,title,gap));},
+        [](const TsmBuildMenuItem* p,const wchar_t* title){return int(registry.addCategoryItem(p,title));}};
     return available?&api:nullptr;
 }
 int main(){
@@ -34,21 +35,28 @@ int main(){
         assert(!start());
         if(pass==2)assert(registry.add(&dam));
         registry.seal();
-        assert(registry.count==(pass?10:9));
+        assert(registry.count==(pass?13:12));
         const int titles[]={0,0,0,0,0,0x10633,0x105d3,0x105d9,0x105eb,0x105ef};
         const int gaps[]={0,0,0,0,0,-1,1,-1,0,-1};
         int custom=0;
-        bool seen[10]{};
+        assert(registry.customCount==1&&!wcscmp(registry.custom[0].title,L"BuildMenu Demo"));
+        assert(GetFileAttributesA("editor/bottomtab_buildmenu_demo.png")!=INVALID_FILE_ATTRIBUTES);
+        bool seen[13]{};
         for(int i=0;i<registry.count;++i){
             auto& b=registry.buttons[i];
             if(!strcmp(b.tool.name,dam.id)){assert(pass&&custom==2);continue;}
             int number=0;
             assert(sscanf_s(b.tool.name,"buildmenu_demo_%d",&number)==1);
-            assert(number>=1&&number<=9&&!seen[number]);
+            assert(number>=1&&number<=12&&!seen[number]);
             seen[number]=true;
             char icon[64];
             sprintf_s(icon,"gui/buildmenu_demo_%d.png",number);
             assert(!strcmp(icon,b.tool.icon)&&b.click&&b.context);
+            if(number>=10){
+                assert(b.category==&registry.custom[0].category&&number==i+10);
+                assert(!wcscmp(b.title,number==12?L"Inspection":L"Planning"));
+                continue;
+            }
             assert(b.nativeTitle==titles[number]);
             if(number<=4){
                 assert(++custom==number);
@@ -57,5 +65,5 @@ int main(){
             assert(GetFileAttributesA(icon)!=INVALID_FILE_ATTRIBUTES);
         }
     }
-    puts("PASS demo DLL, five native targets, missing service, both Dam orders and nine icon paths");
+    puts("PASS demo DLL, five native targets, missing service, both Dam orders and new category, two sections and all icon paths");
 }

@@ -62,6 +62,7 @@ bool readField(uintptr_t address,void* dest,size_t size){
 void* originalDraw=nullptr;
 void* previousText=nullptr;
 wchar_t* sectionText(void* language,int id){
+    if(id>=categoryBase&&id<categoryBase+registry.customCount)return registry.custom[id-categoryBase].title;
     if(id>=titleBase&&id<titleBase+registry.count&&!registry.buttons[id-titleBase].nativeTitle)return registry.buttons[id-titleBase].title;
     return reinterpret_cast<decltype(&sectionText)>(previousText)(language,id);
 }
@@ -104,6 +105,25 @@ void extend(void* world){
         else {
             host->log("BuildMenu %s inserted %d of %d buttons",key,added,expected);
             total+=added;
+        }
+    }
+    if(registry.customCount){
+        auto live=reinterpret_cast<List*>(base+worldRva+0xc968);
+        if(memcmp(live,&categories,sizeof categories)||
+           *reinterpret_cast<void**>(base+worldRva+0xc980)||
+           *reinterpret_cast<void**>(base+worldRva+0xc988)){
+            host->log("BuildMenu skipped new categories. The category list is in use.");
+            return;
+        }
+        Builders builders{reinterpret_cast<Create>(base+0x90fd0),reinterpret_cast<Destroy>(base+0x91010),
+            reinterpret_cast<PushCategory>(base+0xa6160),reinterpret_cast<Initialize>(base+0x54f20),
+            reinterpret_cast<Append>(base+0xa62a0),reinterpret_cast<Bind>(base+0x54df0),
+            reinterpret_cast<PushInt>(base+0x20d70)};
+        int added=appendCategories(registry,*live,builders);
+        if(added<0)host->log("BuildMenu skipped new categories. Check the last editor slot and capacity.");
+        else {
+            total+=added;
+            host->log("BuildMenu inserted %d buttons in new categories",added);
         }
     }
     if(total!=registry.count)host->log("BuildMenu applied %d of %d requests. Check available categories and sections.",total,registry.count);
@@ -164,17 +184,41 @@ bool install(){
                 drawBytes,sizeof drawBytes,"BuildMenu menu selection")&&
            installFinish();
 }
-int registerButton(const TsmBuildMenuItem* item,int title,int position){
-    if(!registry.add(item,title,position)){
+bool categoryReady(const char* key){
+    auto b=host->exeBase;
+    if(memcmp(b+0x90fd0,"\x33\xc0\x48\x89\x41\x50\x48\x89\x41\x58\x48\x89\x41\x60",14)||
+       memcmp(b+0x91010,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x48\x8b\xd9\x33\xff",15)||
+       memcmp(b+0xa6160,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x48\x8b\xd9\x48\x8b\xfa",16)||
+       memcmp(b+0x54f20,"\x48\x89\x5c\x24\x10\x48\x89\x74\x24\x18\x57\x48\x81\xec\x50\x01",16)){
+        host->log("BuildMenu category bindings changed. Skipped %s",key);return false;
+    }
+    wchar_t file[MAX_PATH]{};
+    DWORD n=GetModuleFileNameW(nullptr,file,MAX_PATH);
+    if(!n||n>=MAX_PATH)return false;
+    auto leaf=wcsrchr(file,L'\\');
+    if(!leaf)return false;
+    ++leaf;
+    size_t room=MAX_PATH-size_t(leaf-file);
+    if(_snwprintf_s(leaf,room,_TRUNCATE,L"media_soviet\\editor\\bottomtab_%hs.png",key)<0)return false;
+    auto attributes=GetFileAttributesW(file);
+    if(attributes==INVALID_FILE_ATTRIBUTES||(attributes&FILE_ATTRIBUTE_DIRECTORY)){
+        host->log("BuildMenu missing category icon %ls",file);return false;
+    }
+    return true;
+}
+int registerButton(const TsmBuildMenuItem* item,int title,int position,const wchar_t* categoryTitle=nullptr){
+    int before=registry.customCount;
+    if(!(categoryTitle?registry.addCategoryItem(item,categoryTitle):registry.add(item,title,position))){
         host->log("BuildMenu rejected invalid, duplicate, late or unsupported registration");
         return 0;
     }
     // Install once, only when a consumer needs the service. Never unload
     // this provider after a partial hook installation.
     static const bool ready=install();
-    if(!ready){
+    if(!ready||(categoryTitle&&!categoryReady(item->category))){
+        registry.customCount=before;
         --registry.count;
-        host->log("BuildMenu disabled. Check game version and conflicting menu hooks.");
+        if(!ready)host->log("BuildMenu disabled. Check game version and conflicting menu hooks.");
         return 0;
     }
     host->log("BuildMenu accepted %s in %s",item->id,item->category);
@@ -184,7 +228,10 @@ int registerItem(const TsmBuildMenuItem* item){return registerButton(item,0,-1);
 int registerNative(const TsmBuildMenuItem* item,int title,int position){
     return title>0?registerButton(item,title,position):0;
 }
-const TsmBuildMenuApi api{sizeof(api),registerItem,registerNative};
+int registerCategoryItem(const TsmBuildMenuItem* item,const wchar_t* title){
+    return title?registerButton(item,0,-1,title):0;
+}
+const TsmBuildMenuApi api{sizeof(api),registerItem,registerNative,registerCategoryItem};
 }
 extern "C" __declspec(dllexport) unsigned TsmPluginApiVersion(){return TSM_API_VERSION;}
 extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInfo* info){
@@ -193,6 +240,6 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->engineModule||!h->exeBase||!h->exeModule)return 1;
     host=h;
     info->name="BuildMenu";
-    info->version="1.1.0";
+    info->version="1.2.0";
     return h->provide(TSM_SERVICE_BUILDMENU,TSM_BUILDMENU_VERSION,&api)?0:1;
 }

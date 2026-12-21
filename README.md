@@ -1,6 +1,6 @@
-# BuildMenu 1.1.0
+# BuildMenu 1.2.0
 
-BuildMenu adds buttons to existing and custom construction sections in Workers & Resources 1.2.0.9.
+BuildMenu adds construction categories, sections and buttons in Workers & Resources 1.2.0.9.
 It uses TesmioLoader API 4. Build with Visual Studio 2022 and PowerShell.
 Run ./build.ps1 -Sdk PATH with the loader src directory. The script runs the local tests.
 
@@ -61,3 +61,37 @@ The game owns all vectors. The service uses the game functions to append,
 moves whole item records and adjusts the cumulative section ends.
 The section catalog uses title IDs from the builder and labels from the
 English language file. Other interface languages use the same IDs.
+
+## New construction categories
+
+BuildMenu 1.2 adds registerCategoryItem to the version 1 service. Each call declares
+a category and one button together. Register during TsmPluginStart. This example
+uses the demo artwork. Replace the keys and paths for a separate mod.
+
+```cpp
+TsmBuildMenuItem item{sizeof(item), "example_plan", "buildmenu_demo",
+                      "demo.plan", L"Planning", "gui/buildmenu_demo_10.png",
+                      10, 10, onClick, nullptr};
+if (api && api->structSize >= offsetof(TsmBuildMenuApi, registerCategoryItem)
+                             + sizeof(api->registerCategoryItem)
+        && api->registerCategoryItem) {
+    int accepted = api->registerCategoryItem(&item, L"BuildMenu Demo");
+    // Check the return value and the loader log.
+}
+```
+
+Use a new category key with 1 to 63 lowercase ASCII letters, digits or underscores.
+Install a 96 × 96 PNG at `media_soviet/editor/bottomtab_<key>.png` before startup.
+Use a title of 1 to 127 UTF-16 units. Plugins can share the same category
+if the key and title agree. Each plugin must use registerCategoryItem for its
+buttons in that category. New categories follow the standard construction
+categories in key order. The editor entry stays last. The service accepts
+up to 16 new categories within the limit of 64 plugin buttons. Test the toolbar
+at the intended resolution and interface scale.
+
+The native category builder uses 0x90FD0, 0xA6160 and 0x91010 to create, append
+and release the temporary record. It initializes the new slot at 0x54F20.
+The draw loop at 0x99D84 and 0x9A260 subtracts the final slot in normal play.
+If the last key differs from editor_civ or a category pointer is active, the
+service skips new categories. See [the sidebar investigation](SIDEBAR.md)
+for the separate main tab system.

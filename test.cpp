@@ -3,8 +3,10 @@
 #include <cstdio>
 using namespace menu;
 void nativeTests();
+void categoryTests();
 int main(){
     nativeTests();
+    categoryTests();
     Registry r;
     int clicks=0;
     TsmBuildMenuItem p{sizeof(p),"b","water","shared",L"Shared","gui/b.png",10,2,
@@ -101,4 +103,60 @@ void nativeTests(){
         assert(r.apply(c,entries,titles,ends,push,bind,pushInt)==1&&stops[0]==5);
     }
     puts("PASS native positions, boundaries, choices, relocation, category isolation and full catalog");
+}
+void categoryTests(){
+    Registry r;
+    TsmBuildMenuItem item{sizeof(item),"a","zz_demo","two",L"Second","gui/a.png",20,0,[](void*){},nullptr};
+    assert(r.addCategoryItem(&item,L"Test"));
+    assert(!r.addCategoryItem(&item,L"Test"));
+    item.id="b";
+    assert(!r.addCategoryItem(&item,L"Other"));
+    item.category="roads";assert(!r.addCategoryItem(&item,L"Test"));
+    item.category="../test";assert(!r.addCategoryItem(&item,L"Test"));
+    item.category="zz_demo";item.section="one";item.sectionTitle=L"First";item.sectionOrder=10;
+    assert(r.addCategoryItem(&item,L"Test"));
+    item.category="aa_demo";item.id="c";
+    assert(r.addCategoryItem(&item,L"Another")&&r.customCount==2);
+    static NativeCategory moved[2][4];
+    static Item entries[2][4];
+    static int names[2][4],ends[2][4],next;
+    Builders f{
+        [](NativeCategory* p){return p;},[](NativeCategory*){},
+        [](List* v,NativeCategory* p){
+            size_t bytes=v->end-v->begin;
+            auto dest=moved[bytes/sizeof(NativeCategory)-2];
+            memcpy(dest,reinterpret_cast<void*>(v->begin),bytes);
+            dest[bytes/sizeof(NativeCategory)]=*p;
+            auto at=reinterpret_cast<uintptr_t>(dest);
+            *v={at,at+bytes+sizeof(NativeCategory),at+sizeof moved[0]};
+        },
+        [](NativeCategory* p,const char* key,int title,int group,const float* color){
+            auto list=[](auto& data){auto at=reinterpret_cast<uintptr_t>(data);return List{at,at,at+sizeof(data)};};
+            strcpy_s(p->key,key);p->title=title;p->group=group;p->color[0]=color[0];
+            p->items=list(entries[next]);p->titles=list(names[next]);p->ends=list(ends[next]);++next;
+        },
+        [](List* v,Item* p){memcpy(reinterpret_cast<void*>(v->end),p,sizeof(Item));v->end+=sizeof(Item);},
+        [](Item* p,Tool* t,int g,int flags){p->tool=t;p->group=g;p->flags=flags;},
+        [](List* v,const int* n){memcpy(reinterpret_cast<void*>(v->end),n,4);v->end+=4;}
+    };
+    for(int pass=0;pass<2;++pass){
+        next=0;
+        NativeCategory original[2]{};
+        strcpy_s(original[0].key,"terraintools");original[0].group=5;original[0].color[0]=0.5f;
+        original[1].items.begin=1234;
+        auto at=reinterpret_cast<uintptr_t>(original);
+        List list{at,at+sizeof original,at+sizeof original};
+        assert(appendCategories(r,list,f)==-1&&next==0);
+        strcpy_s(original[1].key,"editor_civ");
+        assert(appendCategories(r,list,f)==3&&next==2);
+        auto records=reinterpret_cast<NativeCategory*>(list.begin);
+        assert(!strcmp(records[1].key,"aa_demo")&&records[1].title==categoryBase+1);
+        assert(!strcmp(records[2].key,"zz_demo")&&records[2].title==categoryBase);
+        assert(!strcmp(records[3].key,"editor_civ")&&records[3].items.begin==1234);
+        assert(records[2].group==5&&records[2].color[0]==0.5f);
+        assert(ends[1][0]==1&&ends[1][1]==2&&!strcmp(entries[1][0].tool->name,"b"));
+        assert(!strcmp(entries[1][1].tool->name,"a")&&names[1][0]==titleBase+1);
+        assert(appendCategories(r,list,f)==0&&next==2);
+    }
+    puts("PASS new categories, duplicate and conflict checks, relocation, editor slot and rebuild");
 }
