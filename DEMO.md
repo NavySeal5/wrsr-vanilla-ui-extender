@@ -1,12 +1,12 @@
-# BuildMenu Demo
+# Vanilla UI Extender Demo
 
 Run ./build_demo.ps1 with the same -Sdk and -VS options as build.ps1.
 This builds and tests the demo separately from the service.
 
-Close the game. Install BuildMenu.dll. Copy build/BuildMenuDemo.dll to
-tesmioloader/plugins and the seventeen build/gui/buildmenu_demo_*.png files to
-media_soviet/gui. Copy build/editor/bottomtab_buildmenu_demo.png and both
-build/editor/maintab_buildmenu_demo_*.png files to media_soviet/editor.
+Close the game. Install VanillaUIExtender.dll. Copy build/VanillaUIExtenderDemo.dll to
+tesmioloader/plugins and the seventeen build/gui/vue_demo_*.png files to
+media_soviet/gui. Copy build/editor/bottomtab_vue_demo.png and both
+build/editor/maintab_vue_demo_*.png files to media_soviet/editor.
 Enable both DLLs and restart. No Workshop download is necessary.
 Enable Dynamic Rivers to see the Dam button between 2 and 3.
 
@@ -17,7 +17,7 @@ statistics and Economy and trade still open. Reload the republic and check
 that each letter appears once.
 
 Find the blue list icon after Terrain tools.
-Select **BuildMenu Demo** and check both sections.
+Select **Vanilla UI Extender Demo** and check both sections.
 
 | Section | Buttons |
 | --- | --- |
@@ -51,9 +51,9 @@ Then check these custom sections after Sewage in Plumbing.
 
 Click each direct action or choice. A dialog identifies its position. Close it before the next click.
 Each click also writes the button ID to the loader log. The demo places no buildings.
-It registers the buttons in reverse order to demonstrate how BuildMenu sorts them.
+It registers the buttons in reverse order to demonstrate how Vanilla UI Extender sorts them.
 
-Disable BuildMenuDemo and restart to remove the test buttons. Keep BuildMenu enabled
-for Dynamic Rivers. To uninstall the demo, close the game and remove BuildMenuDemo.dll
+Disable Vanilla UI Extender Demo and restart to remove the test buttons. Keep Vanilla UI Extender enabled
+for Dynamic Rivers. To uninstall the demo, close the game and remove VanillaUIExtenderDemo.dll
 and its seventeen numbered PNG files, category icon and two sidebar icons.
 Replace the same twenty-one files to update the demo.

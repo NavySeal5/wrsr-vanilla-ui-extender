@@ -9,18 +9,18 @@ static menu::Sidebar sidebar;
 static bool available;
 static void logLine(const char*,...){}
 static const void* consume(const char* name,unsigned version){
-    assert(!strcmp(name,TSM_SERVICE_BUILDMENU)&&version==1);
-    static TsmBuildMenuApi api{sizeof(api),[](const TsmBuildMenuItem* p){return int(registry.add(p));},
-        [](const TsmBuildMenuItem* p,int title,int gap){return int(registry.add(p,title,gap));},
-        [](const TsmBuildMenuItem* p,const wchar_t* title){return int(registry.addCategoryItem(p,title));},
+    assert(!strcmp(name,TSM_SERVICE_VANILLA_UI_EXTENDER)&&version==1);
+    static TsmVanillaUIExtenderApi api{sizeof(api),[](const TsmVanillaUIExtenderItem* p){return int(registry.add(p));},
+        [](const TsmVanillaUIExtenderItem* p,int title,int gap){return int(registry.add(p,title,gap));},
+        [](const TsmVanillaUIExtenderItem* p,const wchar_t* title){return int(registry.addCategoryItem(p,title));},
         [](const TsmSidebarAction* p){return int(sidebar.add(p));},
-        [](const char* parent,const TsmBuildMenuChoice* opts,unsigned n){
+        [](const char* parent,const TsmVanillaUIExtenderChoice* opts,unsigned n){
             return int(registry.attach(parent,opts,n,[](menu::List*,menu::Tool* const*){}));
         }};
     return available?&api:nullptr;
 }
 int main(){
-    auto dll=LoadLibraryW(L".\\BuildMenuDemo.dll");
+    auto dll=LoadLibraryW(L".\\VanillaUIExtenderDemo.dll");
     assert(dll);
     auto init=(TsmPluginInitFn)GetProcAddress(dll,TSM_EXPORT_INIT);
     auto start=(TsmPluginStartFn)GetProcAddress(dll,TSM_EXPORT_START);
@@ -29,10 +29,10 @@ int main(){
     TsmHost h{};
     h.structSize=sizeof(h);h.apiVersion=4;h.log=logLine;h.consume=consume;
     TsmPluginInfo info{};
-    assert(!init(&h,&info));
+    assert(!init(&h,&info)&&!strcmp(info.name,"Vanilla UI Extender Demo"));
     assert(!start()&&registry.count==0&&sidebar.count==0);
     available=true;
-    TsmBuildMenuItem dam{sizeof(dam),"dynamic_rivers_dam","water","dynamic_rivers.dams",
+    TsmVanillaUIExtenderItem dam{sizeof(dam),"dynamic_rivers_dam","water","dynamic_rivers.dams",
         L"Dams","gui/dynamic_rivers_dam.png",100,10,[](void*){},nullptr};
     for(int pass=0;pass<3;++pass){
         registry={};
@@ -44,8 +44,8 @@ int main(){
         for(int i=0;i<2;++i){
             auto& action=sidebar.actions[i];
             assert(action.click&&action.context&&action.order==(2-i)*10);
-            assert(!strcmp(action.key,i?"buildmenu_demo_a":"buildmenu_demo_b"));
-            assert(!wcscmp(action.title,i?L"BuildMenu Demo A":L"BuildMenu Demo B"));
+            assert(!strcmp(action.key,i?"vue_demo_a":"vue_demo_b"));
+            assert(!wcscmp(action.title,i?L"Vanilla UI Extender Demo A":L"Vanilla UI Extender Demo B"));
             char path[128];
             sprintf_s(path,"editor/maintab_%s.png",action.key);
             assert(GetFileAttributesA(path)!=INVALID_FILE_ATTRIBUTES);
@@ -54,19 +54,19 @@ int main(){
         assert(registry.count==(pass?13:12));
         const int titles[]={0,0,0,0,0,0x10633,0x105d3,0x105d9,0x105eb,0x105ef};
         const int gaps[]={0,0,0,0,0,-1,1,-1,0,-1};
-        int custom=0;
-        assert(registry.customCount==1&&!wcscmp(registry.custom[0].title,L"BuildMenu Demo"));
-        assert(GetFileAttributesA("editor/bottomtab_buildmenu_demo.png")!=INVALID_FILE_ATTRIBUTES);
+        int custom=0,categoryItems=0;
+        assert(registry.customCount==1&&!wcscmp(registry.custom[0].title,L"Vanilla UI Extender Demo"));
+        assert(GetFileAttributesA("editor/bottomtab_vue_demo.png")!=INVALID_FILE_ATTRIBUTES);
         bool seen[13]{};
         for(int i=0;i<registry.count;++i){
             auto& b=registry.buttons[i];
             if(!strcmp(b.tool.name,dam.id)){assert(pass&&custom==2);continue;}
             int number=0;
-            assert(sscanf_s(b.tool.name,"buildmenu_demo_%d",&number)==1);
+            assert(sscanf_s(b.tool.name,"vue_demo_%d",&number)==1);
             assert(number>=1&&number<=12&&!seen[number]);
             seen[number]=true;
             char icon[64];
-            sprintf_s(icon,"gui/buildmenu_demo_%d.png",number);
+            sprintf_s(icon,"gui/vue_demo_%d.png",number);
             assert(!strcmp(icon,b.tool.icon)&&b.click&&b.context);
             int expected=number==10?3:number==6?2:0;
             assert(b.choiceCount==expected);
@@ -74,13 +74,13 @@ int main(){
                 auto& child=registry.choices[b.firstChoice+j];
                 int value=(number==10?13:16)+j;
                 char key[64],path[64];
-                sprintf_s(key,"buildmenu_demo_%d",value);
-                sprintf_s(path,"gui/buildmenu_demo_%d.png",value);
+                sprintf_s(key,"vue_demo_%d",value);
+                sprintf_s(path,"gui/vue_demo_%d.png",value);
                 assert(!strcmp(child.tool.name,key)&&!strcmp(child.tool.icon,path));
                 assert(GetFileAttributesA(path)!=INVALID_FILE_ATTRIBUTES&&child.click&&child.context);
             }
             if(number>=10){
-                assert(b.category==&registry.custom[0].category&&number==i+10);
+                assert(b.category==&registry.custom[0].category&&number==10+categoryItems++);
                 assert(!wcscmp(b.title,number==12?L"Inspection":L"Planning"));
                 continue;
             }

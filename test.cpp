@@ -13,7 +13,7 @@ int main(){
     categoryTests();
     Registry r;
     int clicks=0;
-    TsmBuildMenuItem p{sizeof(p),"b","water","shared",L"Shared","gui/b.png",10,2,
+    TsmVanillaUIExtenderItem p{sizeof(p),"b","water","shared",L"Shared","gui/b.png",10,2,
         [](void* ctx){++*static_cast<int*>(ctx);},&clicks};
     assert(r.add(&p)&&!r.add(&p));
     p.id="a";p.itemOrder=1;p.sectionTitle=L"Wrong";
@@ -71,7 +71,7 @@ void nativeTests(){
         auto at=reinterpret_cast<uintptr_t>(dest);
         *v={at,at+bytes+sizeof(Item),at+16*sizeof(Item)};
     };
-    TsmBuildMenuItem p{sizeof(p),"first","water",nullptr,nullptr,"gui/demo.png",0,10,[](void*){},nullptr};
+    TsmVanillaUIExtenderItem p{sizeof(p),"first","water",nullptr,nullptr,"gui/demo.png",0,10,[](void*){},nullptr};
     assert(!r.add(&p,0x105eb,0)&&!r.add(&p,waterTitle,-2));
     assert(r.add(&p,waterTitle,0));
     p.id="mid";assert(r.add(&p,waterTitle,1));
@@ -110,7 +110,7 @@ void nativeTests(){
 }
 void categoryTests(){
     Registry r;
-    TsmBuildMenuItem item{sizeof(item),"a","zz_demo","two",L"Second","gui/a.png",20,0,[](void*){},nullptr};
+    TsmVanillaUIExtenderItem item{sizeof(item),"a","zz_demo","two",L"Second","gui/a.png",20,0,[](void*){},nullptr};
     assert(r.addCategoryItem(&item,L"Test"));
     assert(!r.addCategoryItem(&item,L"Test"));
     item.id="b";
@@ -221,7 +221,7 @@ void choiceTests(){
     Registry r;
     int hits[4]{};
     auto click=[](void* p){++*static_cast<int*>(p);};
-    TsmBuildMenuItem parent{sizeof(parent),"group","water","s",L"Section","gui/group.png",0,10,click,hits};
+    TsmVanillaUIExtenderItem parent{sizeof(parent),"group","water","s",L"Section","gui/group.png",0,10,click,hits};
     static Tool* first[1];
     static Tool* relocated[3];
     auto bind=[](Item* item,Tool* tool,int group,int flags){
@@ -236,7 +236,7 @@ void choiceTests(){
         *list={at,at+bytes+8,at+sizeof relocated};
     };
     char id[]="first";
-    TsmBuildMenuChoice choices[]={{id,"gui/first.png",click,hits+1},
+    TsmVanillaUIExtenderChoice choices[]={{id,"gui/first.png",click,hits+1},
         {"second","gui/second.png",click,hits+2},{"third","gui/third.png",click,hits+3}};
     assert(!r.attach("group",choices,3,push));
     assert(r.add(&parent));

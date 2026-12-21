@@ -44,7 +44,7 @@ inline bool known(void* target,const char* name) {
        !(m.Protect&(PAGE_EXECUTE|PAGE_EXECUTE_READ|PAGE_EXECUTE_READWRITE|PAGE_EXECUTE_WRITECOPY))||
        !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                           reinterpret_cast<LPCWSTR>(target),&mod)||!GetModuleFileNameW(mod,path,MAX_PATH))return false;
-    host->log("BuildMenu %s chains to %ls at %p",name,path,target);return true;
+    host->log("Vanilla UI Extender %s chains to %ls at %p",name,path,target);return true;
 }
 inline bool bind(void* module,const char* symbol,size_t rva) {
     return reinterpret_cast<unsigned char*>(GetProcAddress(static_cast<HMODULE>(module),symbol))==engine+rva;
@@ -83,7 +83,7 @@ void extend(void* world){
        categories.end>categories.limit||(categories.end-categories.begin)%0xb0||
        categories.end-categories.begin>128*0xb0||
        !host->readablePtr(reinterpret_cast<void*>(categories.begin),categories.end-categories.begin)){
-        host->log("BuildMenu invalid category list. Skipped menu extensions.");return;
+        host->log("Vanilla UI Extender invalid category list. Skipped menu extensions.");return;
     }
     auto readable=[](List v,size_t stride){
         return v.begin&&v.end>v.begin&&v.end<=v.limit&&v.end-v.begin<=128*stride&&
@@ -102,13 +102,13 @@ void extend(void* world){
         auto& titles=*reinterpret_cast<List*>(at+0x68);
         auto& ends=*reinterpret_cast<List*>(at+0x80);
         if(!readable(items,sizeof(Item))||!readable(titles,4)||!readable(ends,4)){
-            host->log("BuildMenu unreadable or empty menu %s. Skipped.",key);continue;
+            host->log("Vanilla UI Extender unreadable or empty menu %s. Skipped.",key);continue;
         }
         int added=registry.apply(*category,items,titles,ends,reinterpret_cast<Append>(base+0xa62a0),
                                  reinterpret_cast<Bind>(base+0x54df0),reinterpret_cast<PushInt>(base+0x20d70));
-        if(added<0)host->log("BuildMenu invalid layout for %s. Skipped.",key);
+        if(added<0)host->log("Vanilla UI Extender invalid layout for %s. Skipped.",key);
         else {
-            host->log("BuildMenu %s inserted %d of %d buttons",key,added,expected);
+            host->log("Vanilla UI Extender %s inserted %d of %d buttons",key,added,expected);
             total+=added;
         }
     }
@@ -117,7 +117,7 @@ void extend(void* world){
         if(memcmp(live,&categories,sizeof categories)||
            *reinterpret_cast<void**>(base+worldRva+0xc980)||
            *reinterpret_cast<void**>(base+worldRva+0xc988)){
-            host->log("BuildMenu skipped new categories. The category list is in use.");
+            host->log("Vanilla UI Extender skipped new categories. The category list is in use.");
             return;
         }
         Builders builders{reinterpret_cast<Create>(base+0x90fd0),reinterpret_cast<Destroy>(base+0x91010),
@@ -125,13 +125,13 @@ void extend(void* world){
             reinterpret_cast<Append>(base+0xa62a0),reinterpret_cast<Bind>(base+0x54df0),
             reinterpret_cast<PushInt>(base+0x20d70)};
         int added=appendCategories(registry,*live,builders);
-        if(added<0)host->log("BuildMenu skipped new categories. Check the last editor slot and capacity.");
+        if(added<0)host->log("Vanilla UI Extender skipped new categories. Check the last editor slot and capacity.");
         else {
             total+=added;
-            host->log("BuildMenu inserted %d buttons in new categories",added);
+            host->log("Vanilla UI Extender inserted %d buttons in new categories",added);
         }
     }
-    if(total!=registry.count)host->log("BuildMenu applied %d of %d requests. Check available categories and sections.",total,registry.count);
+    if(total!=registry.count)host->log("Vanilla UI Extender applied %d of %d requests. Check available categories and sections.",total,registry.count);
 }
 void finishMenu(void* world){
     extend(world);
@@ -176,7 +176,7 @@ bool installText(){
     if(host->exeSize<0xA9EF90||!matches(host->exeModule,"3eb4649c01c6a4e01f86ace3bd8135d6359ec3774cf93e17ab69c0f1b65e6d28")
        ||!matches(engine,"3cda80ab81ba3f30acfb972c3c71caf460fdc618548f9f87e88d0aab2b96fa26"))return false;
     return hook("?GetString@C3D_LANGUAGE@@QEAAPEA_WH@Z",0x97ff0,0x8b1930,
-                   reinterpret_cast<void*>(sectionText),&previousText,"BuildMenu section title");
+                   reinterpret_cast<void*>(sectionText),&previousText,"Vanilla UI Extender section title");
  }
 bool ensureText(){
     static const bool ready=installText();
@@ -193,7 +193,7 @@ bool install(){
        std::memcmp(base+0xa62a0,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x48\x8b\xd9\x48\x8b\xfa",16)||
        std::memcmp(base+0x3a15a0,drawBytes,sizeof drawBytes)||std::memcmp(base+0x54df0,bindBytes,sizeof bindBytes))return false;
     return host->installInlineHook(base+0x3a15a0,reinterpret_cast<void*>(drawItem),&originalDraw,
-                drawBytes,sizeof drawBytes,"BuildMenu menu selection")&&
+                drawBytes,sizeof drawBytes,"Vanilla UI Extender menu selection")&&
            installFinish();
 }
 bool iconReady(const char* key,const wchar_t* prefix){
@@ -207,7 +207,7 @@ bool iconReady(const char* key,const wchar_t* prefix){
     if(_snwprintf_s(leaf,room,_TRUNCATE,L"media_soviet\\editor\\%ls_%hs.png",prefix,key)<0)return false;
     auto attributes=GetFileAttributesW(file);
     if(attributes==INVALID_FILE_ATTRIBUTES||(attributes&FILE_ATTRIBUTE_DIRECTORY)){
-        host->log("BuildMenu missing icon %ls",file);return false;
+        host->log("Vanilla UI Extender missing icon %ls",file);return false;
     }
     return true;
 }
@@ -280,10 +280,10 @@ void buildTabs(void* world){
     if(*reinterpret_cast<void**>(base+worldRva+0xc6f0)||
        list.end<=list.begin||list.end-list.begin>128*sizeof(Tab)||
        !host->readablePtr(reinterpret_cast<void*>(list.begin),list.end-list.begin)){
-        host->log("BuildMenu skipped active or unreadable sidebar");return;
+        host->log("Vanilla UI Extender skipped active or unreadable sidebar");return;
     }
     int added=sidebar.append(list,reinterpret_cast<PushTab>(base+0x46dc10));
-    host->log("BuildMenu sidebar inserted %d of %d actions",added,sidebar.count);
+    host->log("Vanilla UI Extender sidebar inserted %d of %d actions",added,sidebar.count);
 }
 bool installSidebar(){
     if(!ensureText()||!host->installInlineHook)return false;
@@ -301,11 +301,11 @@ bool installSidebar(){
        !routeSidebarCall(b+0x33e383,textChain.slot,reinterpret_cast<void*>(sidebarTitle))||
        !routeSidebarCall(b+0x33e3db,pressChain.slot,reinterpret_cast<void*>(sidebarPress)))return false;
     return host->installInlineHook(b+0x303850,reinterpret_cast<void*>(buildTabs),&originalTabs,
-                                   prologue,sizeof prologue,"BuildMenu sidebar builder")!=0;
+                                   prologue,sizeof prologue,"Vanilla UI Extender sidebar builder")!=0;
 }
 int registerSidebarAction(const TsmSidebarAction* action){
     if(!sidebar.add(action)){
-        host->log("BuildMenu rejected invalid, duplicate or late sidebar action");return 0;
+        host->log("Vanilla UI Extender rejected invalid, duplicate or late sidebar action");return 0;
     }
     if(!iconReady(action->id,L"maintab")){
         --sidebar.count;return 0;
@@ -313,10 +313,10 @@ int registerSidebarAction(const TsmSidebarAction* action){
     static const bool ready=installSidebar();
     if(!ready){
         --sidebar.count;
-        host->log("BuildMenu sidebar unavailable. Check game bindings and other hooks.");
+        host->log("Vanilla UI Extender sidebar unavailable. Check game bindings and other hooks.");
         return 0;
     }
-    host->log("BuildMenu accepted sidebar action %s",action->id);
+    host->log("Vanilla UI Extender accepted sidebar action %s",action->id);
     return 1;
 }
 bool categoryReady(const char* key){
@@ -325,14 +325,14 @@ bool categoryReady(const char* key){
        memcmp(b+0x91010,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x48\x8b\xd9\x33\xff",15)||
        memcmp(b+0xa6160,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x48\x8b\xd9\x48\x8b\xfa",16)||
        memcmp(b+0x54f20,"\x48\x89\x5c\x24\x10\x48\x89\x74\x24\x18\x57\x48\x81\xec\x50\x01",16)){
-        host->log("BuildMenu category bindings changed. Skipped %s",key);return false;
+        host->log("Vanilla UI Extender category bindings changed. Skipped %s",key);return false;
     }
     return iconReady(key,L"bottomtab");
 }
-int registerButton(const TsmBuildMenuItem* item,int title,int position,const wchar_t* categoryTitle=nullptr){
+int registerButton(const TsmVanillaUIExtenderItem* item,int title,int position,const wchar_t* categoryTitle=nullptr){
     int before=registry.customCount;
     if(!(categoryTitle?registry.addCategoryItem(item,categoryTitle):registry.add(item,title,position))){
-        host->log("BuildMenu rejected invalid, duplicate, late or unsupported registration");
+        host->log("Vanilla UI Extender rejected invalid, duplicate, late or unsupported registration");
         return 0;
     }
     // Install once, only when a consumer needs the service. Never unload
@@ -341,20 +341,20 @@ int registerButton(const TsmBuildMenuItem* item,int title,int position,const wch
     if(!ready||(categoryTitle&&!categoryReady(item->category))){
         registry.customCount=before;
         --registry.count;
-        if(!ready)host->log("BuildMenu disabled. Check game version and conflicting menu hooks.");
+        if(!ready)host->log("Vanilla UI Extender disabled. Check game version and conflicting menu hooks.");
         return 0;
     }
-    host->log("BuildMenu accepted %s in %s",item->id,item->category);
+    host->log("Vanilla UI Extender accepted %s in %s",item->id,item->category);
     return 1;
 }
-int registerItem(const TsmBuildMenuItem* item){return registerButton(item,0,-1);}
-int registerNative(const TsmBuildMenuItem* item,int title,int position){
+int registerItem(const TsmVanillaUIExtenderItem* item){return registerButton(item,0,-1);}
+int registerNative(const TsmVanillaUIExtenderItem* item,int title,int position){
     return title>0?registerButton(item,title,position):0;
 }
-int registerCategoryItem(const TsmBuildMenuItem* item,const wchar_t* title){
+int registerCategoryItem(const TsmVanillaUIExtenderItem* item,const wchar_t* title){
     return title?registerButton(item,0,-1,title):0;
 }
-int registerChoices(const char* parent,const TsmBuildMenuChoice* options,unsigned count){
+int registerChoices(const char* parent,const TsmVanillaUIExtenderChoice* options,unsigned count){
     auto base=host->exeBase;
     // The verified executable uses this pointer-vector push in the native
     // builder. Both orientations draw choices through the same item hook.
@@ -362,15 +362,15 @@ int registerChoices(const char* parent,const TsmBuildMenuChoice* options,unsigne
        memcmp(base+0x55464,"\xe8\x97\xb7\xfc\xff",5)||
        memcmp(base+0x9bf50,"\xe8\x4b\x56\x30\x00",5)||
        memcmp(base+0x9bfdd,"\xe8\xbe\x55\x30\x00",5)){
-        host->log("BuildMenu choices require a registered parent and verified game bindings");return 0;
+        host->log("Vanilla UI Extender choices require a registered parent and verified game bindings");return 0;
     }
     if(!registry.attach(parent,options,count,reinterpret_cast<PushChoice>(base+0x20c00))){
-        host->log("BuildMenu rejected invalid, duplicate or late choices");return 0;
+        host->log("Vanilla UI Extender rejected invalid, duplicate or late choices");return 0;
     }
-    host->log("BuildMenu accepted %u choices for %s",count,parent);
+    host->log("Vanilla UI Extender accepted %u choices for %s",count,parent);
     return 1;
 }
-const TsmBuildMenuApi api{sizeof(api),registerItem,registerNative,registerCategoryItem,registerSidebarAction,registerChoices};
+const TsmVanillaUIExtenderApi api{sizeof(api),registerItem,registerNative,registerCategoryItem,registerSidebarAction,registerChoices};
 }
 extern "C" __declspec(dllexport) unsigned TsmPluginApiVersion(){return TSM_API_VERSION;}
 extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInfo* info){
@@ -378,7 +378,7 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->provide||!h->log||!h->readablePtr||!h->patchIat||!h->findIatSlot||
        !h->engineModule||!h->exeBase||!h->exeModule)return 1;
     host=h;
-    info->name="BuildMenu";
-    info->version="1.4.0";
-    return h->provide(TSM_SERVICE_BUILDMENU,TSM_BUILDMENU_VERSION,&api)?0:1;
+    info->name="Vanilla UI Extender";
+    info->version="1.4.1";
+    return h->provide(TSM_SERVICE_VANILLA_UI_EXTENDER,TSM_VANILLA_UI_EXTENDER_VERSION,&api)?0:1;
 }

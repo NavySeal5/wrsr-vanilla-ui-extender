@@ -1,19 +1,29 @@
-# BuildMenu 1.4.0
+# Vanilla UI Extender 1.4.1
 
-BuildMenu adds [left sidebar actions](SIDEBAR.md), construction categories, sections and buttons in Workers & Resources 1.2.0.9.
+Vanilla UI Extender adds [left sidebar actions](SIDEBAR.md), construction categories, sections and buttons in Workers & Resources 1.2.0.9.
 It uses TesmioLoader API 4. Build with Visual Studio 2022 and PowerShell.
 Run ./build.ps1 -Sdk PATH with the loader src directory. The script runs the local tests.
 
-Close the game. Copy build/BuildMenu.dll to tesmioloader/plugins in the game folder.
-Enable BuildMenu in the launcher. Restart the game. Replace this DLL to update.
+Close the game. Copy build/VanillaUIExtender.dll to tesmioloader/plugins in the game folder.
+Enable Vanilla UI Extender in the launcher. Restart the game. Replace this DLL to update.
 Remove it to uninstall. Dependent mods lose their menu buttons. A Workshop
 subscription to a dependent mod does not install this DLL.
 
+## Upgrade from BuildMenu
+
+Close the game. Move BuildMenu.dll and BuildMenuDemo.dll out of the plugins
+folder before you install VanillaUIExtender.dll and the optional
+VanillaUIExtenderDemo.dll. Enable the new names in the launcher. Install
+the renamed demo icons as described in [the demo instructions](DEMO.md).
+Keep only one provider active. The service identifier stays `Tesmio.BuildMenu`
+at version 1 for existing plugins. Older source code can include the
+compatibility header `buildmenu_api.h` alongside `vanilla_ui_extender_api.h`.
+
 ## Plugin authors
 
-Include buildmenu_api.h. In TsmPluginStart check that TsmHost covers consume.
-Request TSM_SERVICE_BUILDMENU with TSM_BUILDMENU_VERSION. Check the returned
-pointer, structSize and registerItem. Pass a TsmBuildMenuItem with its size.
+Include vanilla_ui_extender_api.h. In TsmPluginStart check that TsmHost covers consume.
+Request TSM_SERVICE_VANILLA_UI_EXTENDER with TSM_VANILLA_UI_EXTENDER_VERSION. Check the returned
+pointer, structSize and registerItem. Pass a TsmVanillaUIExtenderItem with its size.
 A return value of 1 means accepted. Check the loader log for menu construction errors.
 
 Choose a category from [the category list](CATEGORIES.md). Supply unique ASCII item and section IDs (63 bytes maximum),
@@ -29,15 +39,15 @@ that patch the same native functions directly can prevent registration.
 
 ## Existing game sections
 
-The version 1 service keeps its original registerItem function. BuildMenu 1.1
+The version 1 service keeps its original registerItem function. Vanilla UI Extender 1.1
 adds registerNative at the end of the function table. Check the size before use.
 The installed Dynamic Rivers consumer can keep its original API header.
 
 ```cpp
 // api is the service pointer. onClick is a void(void*) callback.
-TsmBuildMenuItem item{sizeof(item), "example.roads", "roads", nullptr, nullptr,
+TsmVanillaUIExtenderItem item{sizeof(item), "example.roads", "roads", nullptr, nullptr,
                       "gui/example.png", 0, 10, onClick, nullptr};
-if (api && api->structSize >= offsetof(TsmBuildMenuApi, registerNative)
+if (api && api->structSize >= offsetof(TsmVanillaUIExtenderApi, registerNative)
                             + sizeof(api->registerNative) && api->registerNative) {
     int accepted = api->registerNative(&item, 0x105d3, 1);
     // Check accepted before you report success.
@@ -55,7 +65,7 @@ the original sections. See [the demo](DEMO.md) for a working consumer.
 ## Native integration
 
 For Steam build 26953348 the category builder runs from RVA 0x550B0 to
-0x90FC5. The call at 0x90FA7 follows the final section boundary. BuildMenu
+0x90FC5. The call at 0x90FA7 follows the final section boundary. Vanilla UI Extender
 extends the category list there and forwards to the current call target.
 The game owns all vectors. The service uses the game functions to append,
 moves whole item records and adjusts the cumulative section ends.
@@ -64,18 +74,18 @@ English language file. Other interface languages use the same IDs.
 
 ## New construction categories
 
-BuildMenu 1.2 adds registerCategoryItem to the version 1 service. Each call declares
+Vanilla UI Extender 1.2 adds registerCategoryItem to the version 1 service. Each call declares
 a category and one button together. Register during TsmPluginStart. This example
 uses the demo artwork. Replace the keys and paths for a separate mod.
 
 ```cpp
-TsmBuildMenuItem item{sizeof(item), "example_plan", "buildmenu_demo",
-                      "demo.plan", L"Planning", "gui/buildmenu_demo_10.png",
+TsmVanillaUIExtenderItem item{sizeof(item), "example_plan", "vue_demo",
+                      "demo.plan", L"Planning", "gui/vue_demo_10.png",
                       10, 10, onClick, nullptr};
-if (api && api->structSize >= offsetof(TsmBuildMenuApi, registerCategoryItem)
+if (api && api->structSize >= offsetof(TsmVanillaUIExtenderApi, registerCategoryItem)
                              + sizeof(api->registerCategoryItem)
         && api->registerCategoryItem) {
-    int accepted = api->registerCategoryItem(&item, L"BuildMenu Demo");
+    int accepted = api->registerCategoryItem(&item, L"Vanilla UI Extender Demo");
     // Check the return value and the loader log.
 }
 ```
@@ -109,11 +119,11 @@ custom section or a new category. It does not change stock buttons.
 
 ```cpp
 // parentId is the ID of an accepted level 2 button.
-TsmBuildMenuChoice options[] = {
+TsmVanillaUIExtenderChoice options[] = {
     {"example_small", "gui/example_small.png", onSmall, nullptr},
     {"example_large", "gui/example_large.png", onLarge, nullptr}
 };
-if (api && api->structSize >= offsetof(TsmBuildMenuApi, registerChoices)
+if (api && api->structSize >= offsetof(TsmVanillaUIExtenderApi, registerChoices)
                             + sizeof(api->registerChoices)
         && api->registerChoices) {
     int accepted = api->registerChoices(parentId, options, 2);

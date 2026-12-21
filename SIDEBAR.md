@@ -1,6 +1,6 @@
 # Left sidebar investigation
 
-## Sidebar actions in BuildMenu 1.3
+## Sidebar actions in Vanilla UI Extender 1.3
 
 Use the version 1 service from TsmPluginStart. Check the function table size
 before you read the new entry. Supply a callback that queues work and returns
@@ -9,7 +9,7 @@ immediately. The callback and context must stay valid until the game exits.
 ```cpp
 TsmSidebarAction action{sizeof(action), "example_report", L"Republic report",
                         10, onClick, userData};
-if (api && api->structSize >= offsetof(TsmBuildMenuApi, registerSidebarAction)
+if (api && api->structSize >= offsetof(TsmVanillaUIExtenderApi, registerSidebarAction)
                              + sizeof(api->registerSidebarAction)
         && api->registerSidebarAction) {
     int accepted = api->registerSidebarAction(&action);
@@ -62,7 +62,7 @@ pointer at 0x33CD21. The draw loop reads the texture at 0x33E138. After a
 hit, it gets the tooltip at 0x33E383 and checks for a press at 0x33E3DB.
 The native selection write follows at 0x33E454.
 
-BuildMenu appends with 0x46DC10 after the main tab builder returns. It skips
+Vanilla UI Extender appends with 0x46DC10 after the main tab builder returns. It skips
 an active list to protect the selected pointer. The native texture loader
 runs after the builder at 0xAEC70. The service routes the two normal sidebar
 calls through the current text and input import slots. This keeps later
@@ -75,5 +75,5 @@ The editor handler remains unchanged.
 The local tests use simulated tab records and mouse input. Check in a
 disposable republic with both small and large interface scales. Check the
 tooltips, Settings, Population statistics and Economy and trade. Check with
-a game tool active and after a reload. Look for "BuildMenu sidebar inserted"
-and "BuildMenuDemo clicked" in tesmioloader.log.
+a game tool active and after a reload. Look for "Vanilla UI Extender sidebar inserted"
+and "Vanilla UI Extender Demo clicked" in tesmioloader.log.

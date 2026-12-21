@@ -10,7 +10,7 @@ Push-Location "$PSScriptRoot\build"
 try {
     $flags='/nologo','/MT','/O2','/std:c++20','/EHsc','/permissive-','/DWIN32_LEAN_AND_MEAN','/DNOMINMAX',"/I$Sdk",'/W4','/WX'
     & "$PSScriptRoot/demo_icons.ps1"
-    & cl.exe @flags /LD /FeBuildMenuDemo.dll ..\demo.cpp user32.lib
+    & cl.exe @flags /LD /FeVanillaUIExtenderDemo.dll ..\demo.cpp user32.lib
     if($LASTEXITCODE){throw 'Demo DLL build failed'}
     & cl.exe @flags /Fedemo_test.exe ..\demo_test.cpp
     if($LASTEXITCODE){throw 'Demo test build failed'}

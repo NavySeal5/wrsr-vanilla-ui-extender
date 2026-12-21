@@ -2,7 +2,7 @@
 #include <algorithm>
 #include "categories.h"
 #include <cwchar>
-#include "buildmenu_api.h"
+#include "vanilla_ui_extender_api.h"
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -68,7 +68,7 @@ static_assert(sizeof(NativeCategory)==0xb0&&offsetof(NativeCategory,items)==0x50
 struct Registry {
     NewCategory custom[16]{};
     int customCount{};
-    bool addCategoryItem(const TsmBuildMenuItem* p,const wchar_t* title){
+    bool addCategoryItem(const TsmVanillaUIExtenderItem* p,const wchar_t* title){
         if(sealed||!p||p->structSize<sizeof(*p)||!p->category||!*p->category||
            strlen(p->category)>=64||!title||!*title||wcslen(title)>=128||lookup(p->category))return false;
         for(auto c=p->category;*c;++c)
@@ -94,7 +94,7 @@ struct Registry {
         for(int i=0;i<used;++i)if(!strcmp(choices[i].tool.name,id))return true;
         return false;
     }
-    bool attach(const char* id,const TsmBuildMenuChoice* options,unsigned size,PushChoice push){
+    bool attach(const char* id,const TsmVanillaUIExtenderChoice* options,unsigned size,PushChoice push){
         if(sealed||!id||!options||!push||size<2||size>unsigned(128-used))return false;
         Button* parent=nullptr;
         for(int i=0;i<count;++i)if(!strcmp(buttons[i].tool.name,id))parent=&buttons[i];
@@ -121,7 +121,7 @@ struct Registry {
     Button buttons[64]{};
     int count{};
     bool sealed{};
-    bool add(const TsmBuildMenuItem* p,int native=0,int position=-1,const Category* customTarget=nullptr){
+    bool add(const TsmVanillaUIExtenderItem* p,int native=0,int position=-1,const Category* customTarget=nullptr){
         if(sealed||count==64||!p||p->structSize<sizeof(*p)||!p->onClick||
            !p->category||!p->id||!*p->id||strlen(p->id)>=64||
            !p->icon||!*p->icon||strlen(p->icon)>=512)return false;

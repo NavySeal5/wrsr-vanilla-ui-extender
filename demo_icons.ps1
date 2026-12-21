@@ -19,7 +19,7 @@ try {
             $g.FillEllipse($brush,16,16,160,160)
             $face=if($n -lt 10){$font}else{$small}
             $g.DrawString([string]$n,$face,[Drawing.Brushes]::White,[Drawing.PointF]::new(96,99),$format)
-            $bitmap.Save((Join-Path $PWD "gui/buildmenu_demo_$n.png"),[Drawing.Imaging.ImageFormat]::Png)
+            $bitmap.Save((Join-Path $PWD "gui/vue_demo_$n.png"),[Drawing.Imaging.ImageFormat]::Png)
         } finally {$brush.Dispose(); $g.Dispose(); $bitmap.Dispose()}
     }
 } finally {$format.Dispose(); $font.Dispose(); $small.Dispose()}
@@ -34,7 +34,7 @@ try {
         $g.FillRectangle([Drawing.Brushes]::Gold,23,$y,9,9)
         $g.FillRectangle([Drawing.Brushes]::White,39,$y,34,9)
     }
-    $tab.Save((Join-Path $PWD 'editor/bottomtab_buildmenu_demo.png'),[Drawing.Imaging.ImageFormat]::Png)
+    $tab.Save((Join-Path $PWD 'editor/bottomtab_vue_demo.png'),[Drawing.Imaging.ImageFormat]::Png)
 } finally {$g.Dispose(); $tab.Dispose()}
 $letters=[Drawing.Font]::new('Arial',60,[Drawing.FontStyle]::Bold,[Drawing.GraphicsUnit]::Pixel)
 $center=[Drawing.StringFormat]::new()
@@ -50,7 +50,7 @@ try {
             $canvas.FillEllipse([Drawing.Brushes]::White,2,2,92,92)
             $canvas.FillEllipse($ink,6,6,84,84)
             $canvas.DrawString($key.ToUpperInvariant(),$letters,[Drawing.Brushes]::White,[Drawing.PointF]::new(48,49),$center)
-            $icon.Save((Join-Path $PWD "editor/maintab_buildmenu_demo_$key.png"),[Drawing.Imaging.ImageFormat]::Png)
+            $icon.Save((Join-Path $PWD "editor/maintab_vue_demo_$key.png"),[Drawing.Imaging.ImageFormat]::Png)
         } finally {$canvas.Dispose(); $icon.Dispose()}
     }
 } finally {$letters.Dispose(); $center.Dispose()}
