@@ -7,6 +7,12 @@
 static menu::Registry registry;
 static menu::Sidebar sidebar;
 static menu::Place places[VUE_PLACE_COUNT];
+static TsmBuildingSection sections[2];
+static int registered,lines;
+static void printLine(void*,void*,float x,float y,unsigned,const wchar_t* format,...){
+    assert(x==112&&y==50+25*lines&&!wcscmp(format,L"%ls"));
+    ++lines;
+}
 static bool available;
 static void logLine(const char*,...){}
 static const void* consume(const char* name,unsigned version){
@@ -20,7 +26,11 @@ static const void* consume(const char* name,unsigned version){
         },[](int target,const TsmSidebarAction* p){
             assert(target>=0&&target<VUE_PLACE_COUNT);
             return int(places[target].add(target,p));
-        },nullptr};
+        },[](const TsmBuildingSection* s){
+            assert(registered<2&&s->structSize==sizeof(*s)&&s->draw);
+            sections[registered++]=*s;
+            return 1;
+        }};
     return available?&api:nullptr;
 }
 int main(){
@@ -43,7 +53,25 @@ int main(){
         sidebar={};
         for(auto& place:places)place={};
         if(pass==1)assert(registry.add(&dam));
+        registered=0;
         assert(!start());
+        assert(registered==2);
+        auto& plant=sections[0];
+        auto& details=sections[1];
+        assert(plant.order>100&&details.order<100&&!details.visible&&plant.visible);
+        TsmBuildingFrame frame{};
+        frame.x=100;frame.y=50;frame.scale=1;frame.print=printLine;
+        frame.asset="factory_with_a_long_asset_name";
+        lines=0;
+        assert(!plant.visible(&frame,nullptr)&&details.draw(&frame,nullptr)==75&&lines==3);
+        for(auto asset:{"heating_plant_small","heating_plant_big"}){
+            frame.asset=asset;
+            lines=0;
+            assert(plant.visible(&frame,nullptr)&&plant.draw(&frame,nullptr)==75&&lines==3);
+            lines=0;
+            assert(details.draw(&frame,nullptr)==50&&lines==2);
+        }
+        puts("PASS building section order, plant filter and variable row heights");
         if(pass==2)assert(registry.add(&dam));
         assert(sidebar.count==2);
         for(int i=0;i<VUE_PLACE_COUNT;++i){

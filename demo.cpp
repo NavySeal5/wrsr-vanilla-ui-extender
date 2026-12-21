@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <cstddef>
 #include <cstring>
+#include <cwchar>
 #include "tesmio_api.h"
 #include "vanilla_ui_extender_api.h"
 
@@ -67,6 +68,46 @@ Example places[]={
     {"vue_demo_s",nullptr,L"Construction settings",0,10,nullptr,L"S   Construction settings\n\nThis button runs a mod action."},
 };
 static_assert(sizeof(places)/sizeof(places[0])==VUE_PLACE_COUNT);
+struct SectionText {
+    const TsmBuildingFrame* frame;
+    float height{};
+    void line(const wchar_t* text){
+        frame->print(frame->manager,frame->font,frame->x+12*frame->scale,
+                     frame->y+height,0xff222222U,L"%ls",text);
+        height+=25*frame->scale;
+    }
+};
+float buildingDetails(const TsmBuildingFrame* f,void*){
+    SectionText text{f};
+    wchar_t buffer[96]{};
+    swprintf_s(buffer,L"Building type %u",f->buildingType);
+    text.line(buffer);
+    wchar_t asset[65]{};
+    if(MultiByteToWideChar(CP_UTF8,0,f->asset,-1,asset,65)>1){
+        for(const wchar_t* part=asset;*part;){
+            size_t n=wcslen(part);
+            if(n>24)n=24;
+            if(part[n-1]>=0xd800&&part[n-1]<=0xdbff)--n;
+            swprintf_s(buffer,L"%.*ls",int(n),part);
+            text.line(buffer);
+            part+=n;
+        }
+    }
+    return text.height;
+}
+int heatingPlant(const TsmBuildingFrame* f,void*){
+    return !strcmp(f->asset,"heating_plant_small")||!strcmp(f->asset,"heating_plant_big");
+}
+float plantDetails(const TsmBuildingFrame* f,void*){
+    SectionText text{f};
+    text.line(!strcmp(f->asset,"heating_plant_small")?L"Small heating plant":L"Large heating plant");
+    wchar_t buffer[96]{};
+    swprintf_s(buffer,L"Map X   %.1f",double(f->mapX));
+    text.line(buffer);
+    swprintf_s(buffer,L"Map Z   %.1f",double(f->mapZ));
+    text.line(buffer);
+    return text.height;
+}
 volatile LONG openDialog=0;
 DWORD WINAPI show(void* context){
     MessageBoxW(nullptr,static_cast<Example*>(context)->message,L"Vanilla UI Extender Demo",
@@ -91,7 +132,7 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->log||!h->consume)return 1;
     host=h;
     info->name="Vanilla UI Extender Demo";
-    info->version="1.5.0";
+    info->version="1.6.0";
     return 0;
 }
 extern "C" __declspec(dllexport) int TsmPluginStart(){
@@ -100,6 +141,17 @@ extern "C" __declspec(dllexport) int TsmPluginStart(){
         host->log("Vanilla UI Extender Demo needs Vanilla UI Extender 1.5. Enable VanillaUIExtender.dll and restart.");
         return 0;
     }
+    if(api->structSize>=offsetof(TsmVanillaUIExtenderApi,registerBuildingSection)+sizeof(api->registerBuildingSection)
+       &&api->registerBuildingSection){
+        // Reverse registration order to demonstrate sorting around Modules (100).
+        const TsmBuildingSection sections[]={
+            {sizeof(TsmBuildingSection),"vue_demo.plant",L"Demo - Heating plant",150,heatingPlant,plantDetails,nullptr},
+            {sizeof(TsmBuildingSection),"vue_demo.details",L"Demo - Building details",50,nullptr,buildingDetails,nullptr}
+        };
+        for(const auto& section:sections)
+            if(!api->registerBuildingSection(&section))
+                host->log("Vanilla UI Extender Demo rejected building section %s",section.id);
+    }else host->log("Vanilla UI Extender Demo needs version 1.6 for building sections.");
     for(int i=0;i<VUE_PLACE_COUNT;++i){
         auto& e=places[i];
         TsmSidebarAction action{sizeof(action),e.id,e.title,e.order,clicked,&e};

@@ -24,6 +24,18 @@ Check G beside the grid controls. Check S with the settings open and closed.
 Repeat the checks at a different UI scale. Check that a click does not
 start construction or change a map filter.
 
+## Building sections
+
+Enable Vanilla UI Extender 1.6 or later. Select a completed building.
+Expand **Demo - Building details** to see its type and asset name.
+Long names use extra rows. Select a completed vanilla small or large heating
+plant to see **Demo - Heating plant** and its map coordinates.
+Expand and collapse each section separately. If Modules is available,
+it appears between the two demo sections. Other buildings show only the
+first demo section.
+
+## Construction menu
+
 Find the blue list icon after Terrain tools.
 Select **Vanilla UI Extender Demo** and check both sections.
 
