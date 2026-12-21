@@ -354,7 +354,23 @@ int registerNative(const TsmBuildMenuItem* item,int title,int position){
 int registerCategoryItem(const TsmBuildMenuItem* item,const wchar_t* title){
     return title?registerButton(item,0,-1,title):0;
 }
-const TsmBuildMenuApi api{sizeof(api),registerItem,registerNative,registerCategoryItem,registerSidebarAction};
+int registerChoices(const char* parent,const TsmBuildMenuChoice* options,unsigned count){
+    auto base=host->exeBase;
+    // The verified executable uses this pointer-vector push in the native
+    // builder. Both orientations draw choices through the same item hook.
+    if(!registry.count||memcmp(base+0x20c00,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x48\x8b\x41\x08\x48\x8b\xfa\x48\x8b\xd9",20)||
+       memcmp(base+0x55464,"\xe8\x97\xb7\xfc\xff",5)||
+       memcmp(base+0x9bf50,"\xe8\x4b\x56\x30\x00",5)||
+       memcmp(base+0x9bfdd,"\xe8\xbe\x55\x30\x00",5)){
+        host->log("BuildMenu choices require a registered parent and verified game bindings");return 0;
+    }
+    if(!registry.attach(parent,options,count,reinterpret_cast<PushChoice>(base+0x20c00))){
+        host->log("BuildMenu rejected invalid, duplicate or late choices");return 0;
+    }
+    host->log("BuildMenu accepted %u choices for %s",count,parent);
+    return 1;
+}
+const TsmBuildMenuApi api{sizeof(api),registerItem,registerNative,registerCategoryItem,registerSidebarAction,registerChoices};
 }
 extern "C" __declspec(dllexport) unsigned TsmPluginApiVersion(){return TSM_API_VERSION;}
 extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInfo* info){
@@ -363,6 +379,6 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->engineModule||!h->exeBase||!h->exeModule)return 1;
     host=h;
     info->name="BuildMenu";
-    info->version="1.3.0";
+    info->version="1.4.0";
     return h->provide(TSM_SERVICE_BUILDMENU,TSM_BUILDMENU_VERSION,&api)?0:1;
 }

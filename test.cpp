@@ -5,7 +5,9 @@ using namespace menu;
 void nativeTests();
 void categoryTests();
 void sidebarTests();
+void choiceTests();
 int main(){
+    choiceTests();
     sidebarTests();
     nativeTests();
     categoryTests();
@@ -214,4 +216,57 @@ void sidebarTests(){
     down=true;h.current=s.find(sidebarBase+1);
     assert(!h.press(true,false,&down,consume)&&b==1&&a==1);
     puts("PASS sidebar registration, native entries, relocation, rebuild, click consumption and blocked input");
+}
+void choiceTests(){
+    Registry r;
+    int hits[4]{};
+    auto click=[](void* p){++*static_cast<int*>(p);};
+    TsmBuildMenuItem parent{sizeof(parent),"group","water","s",L"Section","gui/group.png",0,10,click,hits};
+    static Tool* first[1];
+    static Tool* relocated[3];
+    auto bind=[](Item* item,Tool* tool,int group,int flags){
+        first[0]=tool;auto at=reinterpret_cast<uintptr_t>(first);
+        item->choices={at,at+8,at+8};item->group=group;item->flags=flags;item->tool=tool;
+    };
+    auto push=[](List* list,Tool* const* option){
+        auto bytes=list->end-list->begin;
+        auto at=reinterpret_cast<uintptr_t>(relocated);
+        if(list->begin!=at)memcpy(relocated,reinterpret_cast<void*>(list->begin),bytes);
+        relocated[bytes/8]=*option;
+        *list={at,at+bytes+8,at+sizeof relocated};
+    };
+    char id[]="first";
+    TsmBuildMenuChoice choices[]={{id,"gui/first.png",click,hits+1},
+        {"second","gui/second.png",click,hits+2},{"third","gui/third.png",click,hits+3}};
+    assert(!r.attach("group",choices,3,push));
+    assert(r.add(&parent));
+    assert(!r.attach("group",choices,1,push)&&!r.attach("group",choices,129,push));
+    choices[2].id="second";assert(!r.attach("group",choices,3,push)&&!r.used);
+    choices[2].id="group";assert(!r.attach("group",choices,3,push));
+    choices[2].id="third";assert(r.attach("group",choices,3,push));
+    id[0]='X';
+    assert(!r.attach("group",choices,3,push));
+    parent.id="second";assert(!r.add(&parent));
+    parent.id="direct";parent.itemOrder=1;assert(r.add(&parent));
+    r.seal();
+    for(int pass=0;pass<2;++pass){
+        Item direct{},group{};
+        r.bindButton(direct,r.buttons[0],7,1,bind);
+        assert(direct.choices.end-direct.choices.begin==8&&first[0]==direct.tool);
+        Tool* selected=direct.tool;
+        assert(!r.dispatch(direct.tool,selected,true)&&!selected&&hits[0]==pass+1);
+        r.bindButton(group,r.buttons[1],7,1,bind);
+        assert(group.group==7&&group.flags==1&&!strcmp(group.tool->name,"group"));
+        assert(group.choices.end-group.choices.begin==24&&!strcmp(relocated[0]->name,"first"));
+        selected=group.tool;
+        assert(!r.dispatch(group.tool,selected,true)&&!selected&&hits[0]==pass+1);
+        for(int i=0;i<3;++i){
+            assert(relocated[i]==&r.choices[i].tool&&relocated[i]!=group.tool);
+            selected=direct.tool;
+            assert(!r.dispatch(relocated[i],selected,true)&&selected==direct.tool);
+            selected=relocated[i];
+            assert(!r.dispatch(relocated[i],selected,true)&&!selected&&hits[i+1]==pass+1);
+        }
+    }
+    puts("PASS optional third level, no duplicate parent, ordered choices, direct actions and rebuild");
 }

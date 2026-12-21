@@ -18,6 +18,12 @@ typedef struct TsmSidebarAction {
     void (*onClick)(void*);
     void* userData;
 } TsmSidebarAction;
+typedef struct TsmBuildMenuChoice {
+    const char* id;
+    const char* icon;
+    void (*onClick)(void*);
+    void* userData;
+} TsmBuildMenuChoice;
 typedef struct TsmBuildMenuApi {
     unsigned structSize;
     int (*registerItem)(const TsmBuildMenuItem*);
@@ -30,4 +36,8 @@ typedef struct TsmBuildMenuApi {
     int (*registerCategoryItem)(const TsmBuildMenuItem*,const wchar_t* categoryTitle);
     // Since 1.3. Check structSize before use.
     int (*registerSidebarAction)(const TsmSidebarAction*);
+    // Since 1.4. Attach once after registering the level 2 button.
+    // The array specifies display order. A successful call replaces the
+    // direct action with a group. The parent is absent from level 3.
+    int (*registerChoices)(const char* parentId,const TsmBuildMenuChoice* choices,unsigned count);
 } TsmBuildMenuApi;

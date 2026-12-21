@@ -1,6 +1,6 @@
-# BuildMenu 1.3.0
+# BuildMenu 1.4.0
 
-BuildMenu adds [left sidebar actions](SIDEBAR.md), construction categories, sections and buttons in Workers & Resources 1.3.0.9.
+BuildMenu adds [left sidebar actions](SIDEBAR.md), construction categories, sections and buttons in Workers & Resources 1.2.0.9.
 It uses TesmioLoader API 4. Build with Visual Studio 2022 and PowerShell.
 Run ./build.ps1 -Sdk PATH with the loader src directory. The script runs the local tests.
 
@@ -95,3 +95,39 @@ The draw loop at 0x99D84 and 0x9A260 subtracts the final slot in normal play.
 If the last key differs from editor_civ or a category pointer is active, the
 service skips new categories. See [the sidebar investigation](SIDEBAR.md)
 for the separate main tab system.
+
+## Three construction menu levels
+
+1. The bottom toolbar contains categories.
+2. The middle panel contains buttons. Sections are headings in that panel.
+3. An optional hover panel contains choices for one button.
+
+For a direct action, register the level 2 button as usual. To make it a group,
+call registerChoices once after the parent registration succeeds, during
+TsmPluginStart. This works for a plugin button in an existing section, a
+custom section or a new category. It does not change stock buttons.
+
+```cpp
+// parentId is the ID of an accepted level 2 button.
+TsmBuildMenuChoice options[] = {
+    {"example_small", "gui/example_small.png", onSmall, nullptr},
+    {"example_large", "gui/example_large.png", onLarge, nullptr}
+};
+if (api && api->structSize >= offsetof(TsmBuildMenuApi, registerChoices)
+                            + sizeof(api->registerChoices)
+        && api->registerChoices) {
+    int accepted = api->registerChoices(parentId, options, 2);
+    // If registration fails, the original direct action stays available.
+}
+```
+
+Supply at least two choices in display order. The game opens the hover panel
+only for lists with more than one choice. The parent stays at level 2.
+Only its choices run callbacks when the group registration succeeds.
+Use unique IDs across all buttons and choices. The service copies IDs and
+icon paths. Keep callbacks and contexts available until exit. The limit
+is 128 choices across all groups. No further nesting is available.
+
+The game binds the first choice at RVA 0x54DF0. The native builder adds
+tool pointers with 0x20C00. The draw loop checks the list length at 0x9BB01.
+Both paths at 0x9BF50 and 0x9BFDD use the existing selection hook.

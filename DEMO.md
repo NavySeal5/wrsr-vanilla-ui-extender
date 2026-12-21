@@ -4,7 +4,7 @@ Run ./build_demo.ps1 with the same -Sdk and -VS options as build.ps1.
 This builds and tests the demo separately from the service.
 
 Close the game. Install BuildMenu.dll. Copy build/BuildMenuDemo.dll to
-tesmioloader/plugins and the twelve build/gui/buildmenu_demo_*.png files to
+tesmioloader/plugins and the seventeen build/gui/buildmenu_demo_*.png files to
 media_soviet/gui. Copy build/editor/bottomtab_buildmenu_demo.png and both
 build/editor/maintab_buildmenu_demo_*.png files to media_soviet/editor.
 Enable both DLLs and restart. No Workshop download is necessary.
@@ -24,7 +24,9 @@ Select **BuildMenu Demo** and check both sections.
 | Planning | 10, 11 |
 | Inspection | 12 |
 
-Click each button. Check that the dialog shows its number. Close and reopen
+Hover over **10**. The third panel should contain **13, 14 and 15**.
+Click each choice and close its dialog. Check that 10 stays in the middle panel.
+Click **11** and **12** directly. Neither should open a third panel. Close and reopen
 the menu, then reload the republic. Check that the category appears only once.
 Check both toolbar positions and verify that the CIV entry still appears in the editor.
 Check these five existing sections.
@@ -37,7 +39,8 @@ Check these five existing sections.
 | Electricity | Power plants | 8 | First |
 | Heating | Heating plants | 9 | Last |
 
-Check the adjacent original buttons and the first button of the next section.
+Hover over **6** in Roads. Check that the third panel contains **16 and 17**.
+Click each choice. Check the adjacent original buttons and the first button of the next section.
 Then check these custom sections after Sewage in Plumbing.
 
 | Section | Buttons from left to right |
@@ -46,11 +49,11 @@ Then check these custom sections after Sewage in Plumbing.
 | Dams | 2, Dam, 3 |
 | Demo B | 4 |
 
-Click each number. A dialog identifies its position. Close it before the next click.
+Click each direct action or choice. A dialog identifies its position. Close it before the next click.
 Each click also writes the button ID to the loader log. The demo places no buildings.
 It registers the buttons in reverse order to demonstrate how BuildMenu sorts them.
 
 Disable BuildMenuDemo and restart to remove the test buttons. Keep BuildMenu enabled
 for Dynamic Rivers. To uninstall the demo, close the game and remove BuildMenuDemo.dll
-and its twelve numbered PNG files, category icon and two sidebar icons.
-Replace the same sixteen files to update the demo.
+and its seventeen numbered PNG files, category icon and two sidebar icons.
+Replace the same twenty-one files to update the demo.

@@ -1,4 +1,4 @@
-# Generate the twelve numbered menu symbols at the native Dam icon size.
+# Generate the seventeen numbered menu symbols at the native Dam icon size.
 Add-Type -AssemblyName System.Drawing
 New-Item -ItemType Directory -Force gui | Out-Null
 $font=[Drawing.Font]::new('Arial',126,[Drawing.FontStyle]::Bold,[Drawing.GraphicsUnit]::Pixel)
@@ -6,10 +6,10 @@ $small=[Drawing.Font]::new('Arial',93,[Drawing.FontStyle]::Bold,[Drawing.Graphic
 $format=[Drawing.StringFormat]::new()
 $format.Alignment=$format.LineAlignment=[Drawing.StringAlignment]::Center
 try {
-    foreach($n in 1..12){
+    foreach($n in 1..17){
         $bitmap=[Drawing.Bitmap]::new(192,192)
         $g=[Drawing.Graphics]::FromImage($bitmap)
-        $color=@('#17655F','#9A450C','#9A450C','#354A92','#075E83','#774091','#9B2A38','#735305','#1B6256','#215372','#215372','#783F77')[$n-1]
+        $color=@('#17655F','#9A450C','#9A450C','#354A92','#075E83','#774091','#9B2A38','#735305','#1B6256','#215372','#215372','#783F77','#215372','#215372','#215372','#774091','#774091')[$n-1]
         $brush=[Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml($color))
         try {
             $g.SmoothingMode='AntiAlias'

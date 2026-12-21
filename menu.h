@@ -30,7 +30,15 @@ using Draw=bool(*)(void*,Tool*,Tool**,float,float,float,int,bool,bool);
 
 constexpr int waterTitle=0x10633,sewageTitle=0x10634,titleBase=0x424d0000;
 using PushInt=void(*)(List*,const int*);
+using PushChoice=void(*)(List*,Tool* const*);
+struct Choice {
+    Tool tool;
+    void (*click)(void*){};
+    void* context{};
+};
+static_assert(offsetof(Choice,tool)==0);
 struct Button {
+    int firstChoice{},choiceCount{};
     Tool tool;
     const Category* category{};
     int nativeTitle{},position{};
@@ -79,6 +87,37 @@ struct Registry {
         ++customCount;
         return true;
     }
+    Choice choices[128]{};
+    int used{};
+    PushChoice pushChoice{};
+    bool hasChoice(const char* id) const {
+        for(int i=0;i<used;++i)if(!strcmp(choices[i].tool.name,id))return true;
+        return false;
+    }
+    bool attach(const char* id,const TsmBuildMenuChoice* options,unsigned size,PushChoice push){
+        if(sealed||!id||!options||!push||size<2||size>unsigned(128-used))return false;
+        Button* parent=nullptr;
+        for(int i=0;i<count;++i)if(!strcmp(buttons[i].tool.name,id))parent=&buttons[i];
+        if(!parent||parent->choiceCount)return false;
+        for(unsigned i=0;i<size;++i){
+            auto& o=options[i];
+            if(!o.id||!*o.id||strlen(o.id)>=64||!o.icon||!*o.icon||strlen(o.icon)>=512||
+               !o.onClick||hasChoice(o.id))return false;
+            for(int j=0;j<count;++j)if(!strcmp(buttons[j].tool.name,o.id))return false;
+            for(unsigned j=0;j<i;++j)if(!strcmp(options[j].id,o.id))return false;
+        }
+        pushChoice=push;
+        parent->firstChoice=used;
+        parent->choiceCount=int(size);
+        for(unsigned i=0;i<size;++i){
+            auto& dst=choices[used++];
+            strcpy_s(dst.tool.name,options[i].id);
+            strcpy_s(dst.tool.icon,options[i].icon);
+            dst.click=options[i].onClick;
+            dst.context=options[i].userData;
+        }
+        return true;
+    }
     Button buttons[64]{};
     int count{};
     bool sealed{};
@@ -86,6 +125,7 @@ struct Registry {
         if(sealed||count==64||!p||p->structSize<sizeof(*p)||!p->onClick||
            !p->category||!p->id||!*p->id||strlen(p->id)>=64||
            !p->icon||!*p->icon||strlen(p->icon)>=512)return false;
+        if(hasChoice(p->id))return false;
         auto category=customTarget?customTarget:lookup(p->category);
         if(!category)return false;
         if(native){
@@ -140,21 +180,46 @@ struct Registry {
     }
     bool dispatch(Tool* tool,Tool*& selected,bool clicked){
         auto b=find(tool);
-        if(!b)return clicked;
+        if(!b){
+            // A false return prevents the game from replacing the parent
+            // icon with the last clicked variant.
+            if(!used||!tool)return clicked;
+            auto at=reinterpret_cast<uintptr_t>(tool);
+            auto first=reinterpret_cast<uintptr_t>(choices);
+            if(at<first||at-first>=sizeof(Choice)*used||(at-first)%sizeof(Choice))return clicked;
+            auto& c=choices[(at-first)/sizeof(Choice)];
+            if(selected==tool){
+                selected=nullptr;
+                if(clicked)c.click(c.context);
+            }
+            return false;
+        }
         if(selected==tool){
             selected=nullptr;
-            if(clicked)b->click(b->context);
+            if(clicked&&!b->choiceCount)b->click(b->context);
         }
         return false;
     }
+    void bindButton(Item& item,Button& b,int group,int flags,Bind bind){
+        // Native bind creates a one-element choices vector. For groups,
+        // seed it with the first child and keep the parent as the face.
+        if(!b.choiceCount){bind(&item,&b.tool,group,flags);return;}
+        auto children=choices+b.firstChoice;
+        bind(&item,&children[0].tool,group,flags);
+        item.tool=&b.tool;
+        for(int i=1;i<b.choiceCount;++i){
+            Tool* child=&children[i].tool;
+            pushChoice(&item.choices,&child);
+        }
+    }
     // A native push can relocate the whole vector. Move complete records,
     // including the choices allocation, only after the push returns.
-    static void insertAt(List& items,int index,int modelIndex,Tool& tool,Append push,Bind bind){
+    void insertAt(List& items,int index,int modelIndex,Button& button,Append push,Bind bind){
         int n=int((items.end-items.begin)/sizeof(Item));
         auto old=reinterpret_cast<Item*>(items.begin);
         auto& model=old[modelIndex];
         Item entry{};
-        bind(&entry,&tool,model.group,model.flags);
+        bindButton(entry,button,model.group,model.flags,bind);
         push(&items,&entry);
         if(index==n)return;
         auto now=reinterpret_cast<Item*>(items.begin);
@@ -172,9 +237,9 @@ struct Registry {
                 if(!n&&!added){
                     // Same neutral binding as the native utility commands.
                     Item entry{};
-                    bind(&entry,&buttons[i].tool,0x947,0);
+                    bindButton(entry,buttons[i],0x947,0,bind);
                     push(&items,&entry);
-                }else insertAt(items,n+added,n+added-1,buttons[i].tool,push,bind);
+                }else insertAt(items,n+added,n+added-1,buttons[i],push,bind);
                 ++i;++added;
             }while(i<count&&buttons[i].category==&category&&!strcmp(first.section,buttons[i].section));
             int end=n+added;
@@ -218,7 +283,7 @@ struct Registry {
                 int gap=b.position<0?length:b.position;
                 int at=start+gap+here;
                 // At the end, inherit flags from the same section.
-                insertAt(items,at,at-(gap==length),b.tool,push,bind);
+                insertAt(items,at,at-(gap==length),b,push,bind);
                 ++here;++added;
             }
             if(here)for(int k=j;k<sections;++k)stops[k]+=here;

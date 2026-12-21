@@ -43,6 +43,13 @@ Example examples[]={
     {"buildmenu_demo_1","buildmenu_demo.start",L"Demo A",50,10,"gui/buildmenu_demo_1.png",
      L"1   Demo A\n\nThis section precedes Dams."}
 };
+Example variants[]={
+    {"buildmenu_demo_13",nullptr,nullptr,0,0,"gui/buildmenu_demo_13.png",L"13   BuildMenu Demo / 10 / 13"},
+    {"buildmenu_demo_14",nullptr,nullptr,0,0,"gui/buildmenu_demo_14.png",L"14   BuildMenu Demo / 10 / 14"},
+    {"buildmenu_demo_15",nullptr,nullptr,0,0,"gui/buildmenu_demo_15.png",L"15   BuildMenu Demo / 10 / 15"},
+    {"buildmenu_demo_16",nullptr,nullptr,0,0,"gui/buildmenu_demo_16.png",L"16   Roads / 6 / 16"},
+    {"buildmenu_demo_17",nullptr,nullptr,0,0,"gui/buildmenu_demo_17.png",L"17   Roads / 6 / 17"}
+};
 Example sidebarExamples[]={
     {"buildmenu_demo_b",nullptr,L"BuildMenu Demo B",0,20,nullptr,
      L"B   Sidebar action\n\nThis is the second action in the left sidebar demo."},
@@ -73,13 +80,13 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->log||!h->consume)return 1;
     host=h;
     info->name="BuildMenuDemo";
-    info->version="1.3.0";
+    info->version="1.4.0";
     return 0;
 }
 extern "C" __declspec(dllexport) int TsmPluginStart(){
     auto api=static_cast<const TsmBuildMenuApi*>(host->consume(TSM_SERVICE_BUILDMENU,TSM_BUILDMENU_VERSION));
-    if(!api||api->structSize<sizeof(*api)||!api->registerItem||!api->registerNative||!api->registerCategoryItem||!api->registerSidebarAction){
-        host->log("BuildMenuDemo needs BuildMenu 1.3. Enable BuildMenu.dll and restart.");
+    if(!api||api->structSize<sizeof(*api)||!api->registerItem||!api->registerNative||!api->registerCategoryItem||!api->registerSidebarAction||!api->registerChoices){
+        host->log("BuildMenuDemo needs BuildMenu 1.4. Enable BuildMenu.dll and restart.");
         return 0;
     }
     for(auto& e:sidebarExamples){
@@ -92,5 +99,14 @@ extern "C" __declspec(dllexport) int TsmPluginStart(){
                      e.nativeTitle?api->registerNative(&item,e.nativeTitle,e.position):api->registerItem(&item);
         if(!accepted)host->log("BuildMenuDemo rejected item %s",e.id);
     }
+    TsmBuildMenuChoice choices[5]{};
+    for(int i=0;i<5;++i){
+        auto& e=variants[i];
+        choices[i]={e.id,e.icon,clicked,&e};
+    }
+    if(!api->registerChoices("buildmenu_demo_10",choices,3))
+        host->log("BuildMenuDemo button 10 remains a direct action");
+    if(!api->registerChoices("buildmenu_demo_6",choices+3,2))
+        host->log("BuildMenuDemo button 6 remains a direct action");
     return 0;
 }

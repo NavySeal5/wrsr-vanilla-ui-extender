@@ -13,7 +13,10 @@ static const void* consume(const char* name,unsigned version){
     static TsmBuildMenuApi api{sizeof(api),[](const TsmBuildMenuItem* p){return int(registry.add(p));},
         [](const TsmBuildMenuItem* p,int title,int gap){return int(registry.add(p,title,gap));},
         [](const TsmBuildMenuItem* p,const wchar_t* title){return int(registry.addCategoryItem(p,title));},
-        [](const TsmSidebarAction* p){return int(sidebar.add(p));}};
+        [](const TsmSidebarAction* p){return int(sidebar.add(p));},
+        [](const char* parent,const TsmBuildMenuChoice* opts,unsigned n){
+            return int(registry.attach(parent,opts,n,[](menu::List*,menu::Tool* const*){}));
+        }};
     return available?&api:nullptr;
 }
 int main(){
@@ -65,6 +68,17 @@ int main(){
             char icon[64];
             sprintf_s(icon,"gui/buildmenu_demo_%d.png",number);
             assert(!strcmp(icon,b.tool.icon)&&b.click&&b.context);
+            int expected=number==10?3:number==6?2:0;
+            assert(b.choiceCount==expected);
+            for(int j=0;j<expected;++j){
+                auto& child=registry.choices[b.firstChoice+j];
+                int value=(number==10?13:16)+j;
+                char key[64],path[64];
+                sprintf_s(key,"buildmenu_demo_%d",value);
+                sprintf_s(path,"gui/buildmenu_demo_%d.png",value);
+                assert(!strcmp(child.tool.name,key)&&!strcmp(child.tool.icon,path));
+                assert(GetFileAttributesA(path)!=INVALID_FILE_ATTRIBUTES&&child.click&&child.context);
+            }
             if(number>=10){
                 assert(b.category==&registry.custom[0].category&&number==i+10);
                 assert(!wcscmp(b.title,number==12?L"Inspection":L"Planning"));
@@ -78,5 +92,5 @@ int main(){
             assert(GetFileAttributesA(icon)!=INVALID_FILE_ATTRIBUTES);
         }
     }
-    puts("PASS demo DLL, five native targets, missing service, both Dam orders and new category, two sections, two sidebar actions and all icon paths");
+    puts("PASS demo DLL, five native targets, missing service, both Dam orders and new category, two sections, five level 3 choices, two sidebar actions and all icon paths");
 }
