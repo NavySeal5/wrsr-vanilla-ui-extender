@@ -12,9 +12,21 @@ struct Example {
     int group, order;
     const char* icon;
     const wchar_t* message;
+    const char* category="water";
+    int nativeTitle=0,position=-1;
 };
 // Register in reverse order to demonstrate that the service sorts the buttons.
 Example examples[]={
+    {"buildmenu_demo_9",nullptr,nullptr,0,10,"gui/buildmenu_demo_9.png",
+     L"9   Heating / Heating plants\n\nLast in this section.","heatpipes",0x105ef,-1},
+    {"buildmenu_demo_8",nullptr,nullptr,0,10,"gui/buildmenu_demo_8.png",
+     L"8   Electricity / Power plants\n\nFirst in this section.","electric",0x105eb,0},
+    {"buildmenu_demo_7",nullptr,nullptr,0,10,"gui/buildmenu_demo_7.png",
+     L"7   Trains / Signals\n\nLast in this section.","railways",0x105d9,-1},
+    {"buildmenu_demo_6",nullptr,nullptr,0,10,"gui/buildmenu_demo_6.png",
+     L"6   Roads / vehicles / Roads\n\nAfter the first original button.","roads",0x105d3,1},
+    {"buildmenu_demo_5",nullptr,nullptr,0,10,"gui/buildmenu_demo_5.png",
+     L"5   Plumbing / Water\n\nLast in Water, before Sewage.","water",0x10633,-1},
     {"buildmenu_demo_4","buildmenu_demo.end",L"Demo B",150,10,"gui/buildmenu_demo_4.png",
      L"4   Demo B\n\nThis section follows Dams."},
     {"buildmenu_demo_3","dynamic_rivers.dams",L"Dams",100,15,"gui/buildmenu_demo_3.png",
@@ -48,18 +60,19 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->log||!h->consume)return 1;
     host=h;
     info->name="BuildMenuDemo";
-    info->version="1.0.0";
+    info->version="1.1.0";
     return 0;
 }
 extern "C" __declspec(dllexport) int TsmPluginStart(){
     auto api=static_cast<const TsmBuildMenuApi*>(host->consume(TSM_SERVICE_BUILDMENU,TSM_BUILDMENU_VERSION));
-    if(!api||api->structSize<sizeof(*api)||!api->registerItem){
-        host->log("BuildMenuDemo needs BuildMenu v1. Enable BuildMenu.dll and restart.");
+    if(!api||api->structSize<sizeof(*api)||!api->registerItem||!api->registerNative){
+        host->log("BuildMenuDemo needs BuildMenu 1.1. Enable BuildMenu.dll and restart.");
         return 0;
     }
     for(auto& e:examples){
-        TsmBuildMenuItem item{sizeof(item),e.id,"water",e.section,e.title,e.icon,e.group,e.order,clicked,&e};
-        if(!api->registerItem(&item))host->log("BuildMenuDemo rejected item %s",e.id);
+        TsmBuildMenuItem item{sizeof(item),e.id,e.category,e.section,e.title,e.icon,e.group,e.order,clicked,&e};
+        int accepted=e.nativeTitle?api->registerNative(&item,e.nativeTitle,e.position):api->registerItem(&item);
+        if(!accepted)host->log("BuildMenuDemo rejected item %s",e.id);
     }
     return 0;
 }

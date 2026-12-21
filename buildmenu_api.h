@@ -13,4 +13,8 @@ typedef struct TsmBuildMenuItem {
 typedef struct TsmBuildMenuApi {
     unsigned structSize;
     int (*registerItem)(const TsmBuildMenuItem*);
+    // Since 1.1. Check structSize first. Position is a zero-based gap in
+    // the original section. -1 appends. Only itemOrder orders ties.
+    // The native title replaces section, sectionTitle and sectionOrder.
+    int (*registerNative)(const TsmBuildMenuItem*,int titleId,int position);
 } TsmBuildMenuApi;

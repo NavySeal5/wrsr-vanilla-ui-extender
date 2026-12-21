@@ -59,44 +59,86 @@ bool readField(uintptr_t address,void* dest,size_t size){
         return true;
     }__except(EXCEPTION_EXECUTE_HANDLER){return false;}
 }
-void *originalBind=nullptr,*originalDraw=nullptr;
+void* originalDraw=nullptr;
 void* previousText=nullptr;
 wchar_t* sectionText(void* language,int id){
-    if(id>=titleBase&&id<titleBase+registry.count)return registry.buttons[id-titleBase].title;
+    if(id>=titleBase&&id<titleBase+registry.count&&!registry.buttons[id-titleBase].nativeTitle)return registry.buttons[id-titleBase].title;
     return reinterpret_cast<decltype(&sectionText)>(previousText)(language,id);
 }
-void bindItem(Item* item,Tool* tool,int group,int flags){
-    auto caller=_ReturnAddress();
-    auto bind=reinterpret_cast<Bind>(originalBind);
-    bind(item,tool,group,flags);
+using Finish=void(*)(void*);
+Finish previousFinish;
+void extend(void* world){
+    registry.seal();
     auto base=host->exeBase;
-    // By the first heating item the game has finalized both Plumbing
-    // sections, including the last item count. Extend the preceding category.
-    if(caller!=base+0x745d4)return;
     List categories{};
-    uintptr_t world=reinterpret_cast<uintptr_t>(base)+worldRva;
-    if(!readField(world+0xc968,&categories,sizeof categories)||
-       categories.begin<65536||categories.end<=categories.begin||categories.end-categories.begin<2*0xb0||categories.end>categories.limit||
-       (categories.end-categories.begin)%0xb0||categories.end-categories.begin>128*0xb0){
-        host->log("BuildMenu invalid category list. Custom menu disabled.");return;
+    if(world!=base+worldRva||
+       !readField(reinterpret_cast<uintptr_t>(world)+0xc968,&categories,sizeof categories)||
+       !categories.begin||categories.begin%8||categories.end<=categories.begin||
+       categories.end>categories.limit||(categories.end-categories.begin)%0xb0||
+       categories.end-categories.begin>128*0xb0||
+       !host->readablePtr(reinterpret_cast<void*>(categories.begin),categories.end-categories.begin)){
+        host->log("BuildMenu invalid category list. Skipped menu extensions.");return;
     }
-    auto category=reinterpret_cast<unsigned char*>(categories.end-2*0xb0);
-    if(!host->readablePtr(category,2*0xb0)||std::memcmp(category,"water",6)||
-       std::memcmp(category+0xb0,"heatpipes",10)){
-        host->log("BuildMenu Plumbing category changed. Custom sections skipped.");return;
+    auto readable=[](List v,size_t stride){
+        return v.begin&&v.end>v.begin&&v.end<=v.limit&&v.end-v.begin<=128*stride&&
+               host->readablePtr(reinterpret_cast<void*>(v.begin),v.end-v.begin);
+    };
+    int total=0;
+    for(auto at=categories.begin;at<categories.end;at+=0xb0){
+        auto key=reinterpret_cast<const char*>(at);
+        if(!memchr(key,0,64))continue;
+        auto category=lookup(key);
+        if(!category)continue;
+        int expected=0;
+        for(int i=0;i<registry.count;++i)if(registry.buttons[i].category==category)++expected;
+        if(!expected)continue;
+        auto& items=*reinterpret_cast<List*>(at+0x50);
+        auto& titles=*reinterpret_cast<List*>(at+0x68);
+        auto& ends=*reinterpret_cast<List*>(at+0x80);
+        if(!readable(items,sizeof(Item))||!readable(titles,4)||!readable(ends,4)){
+            host->log("BuildMenu unreadable or empty menu %s. Skipped.",key);continue;
+        }
+        int added=registry.apply(*category,items,titles,ends,reinterpret_cast<Append>(base+0xa62a0),
+                                 reinterpret_cast<Bind>(base+0x54df0),reinterpret_cast<PushInt>(base+0x20d70));
+        if(added<0)host->log("BuildMenu invalid layout for %s. Skipped.",key);
+        else {
+            host->log("BuildMenu %s inserted %d of %d buttons",key,added,expected);
+            total+=added;
+        }
     }
-    auto& entries=*reinterpret_cast<List*>(category+0x50);
-    auto& titles=*reinterpret_cast<List*>(category+0x68);
-    auto& ends=*reinterpret_cast<List*>(category+0x80);
-    if(entries.end<=entries.begin||entries.end-entries.begin>128*sizeof(Item)||
-       !host->readablePtr(reinterpret_cast<void*>(entries.begin),entries.end-entries.begin)||
-       !host->readablePtr(reinterpret_cast<void*>(titles.begin),8)||
-       !host->readablePtr(reinterpret_cast<void*>(ends.begin),8)||
-       !registry.append(entries,titles,ends,reinterpret_cast<Append>(base+0xa62a0),bind,
-                      reinterpret_cast<PushInt>(base+0x20d70))){
-        host->log("BuildMenu Plumbing section layout changed. Custom sections skipped.");return;
-    }
-    host->log("BuildMenu registered %d Plumbing buttons",registry.count);
+    if(total!=registry.count)host->log("BuildMenu applied %d of %d requests. Check available categories and sections.",total,registry.count);
+}
+void finishMenu(void* world){
+    extend(world);
+    previousFinish(world);
+}
+// The final call of the native menu builder follows the last section end.
+// Redirect only this call. Preserve a previous module's E8 destination.
+bool installFinish(){
+    auto site=host->exeBase+0x90fa7;
+    if(!host->allocNear||site[0]!=0xe8||memcmp(site-8,"\x48\x8b\x8c\x24\x50\xac\x00\x00",8)||
+       memcmp(site+5,"\x48\x8b\x8c\x24\x28\xac\x00\x00",8))return false;
+    LONG old;
+    memcpy(&old,site+1,4);
+    auto target=reinterpret_cast<void*>(reinterpret_cast<intptr_t>(site+5)+old);
+    if(!known(target,"menu completion"))return false;
+    previousFinish=reinterpret_cast<Finish>(target);
+    auto relay=host->allocNear(site,14);
+    if(!relay)return false;
+    auto delta=reinterpret_cast<intptr_t>(relay)-reinterpret_cast<intptr_t>(site+5);
+    if(delta<INT32_MIN||delta>INT32_MAX)return false;
+    memcpy(relay,"\xff\x25\x00\x00\x00\x00",6);
+    Finish fn=finishMenu;
+    memcpy(relay+6,&fn,sizeof fn);
+    DWORD ignored,protection;
+    if(!VirtualProtect(relay,14,PAGE_EXECUTE_READ,&ignored)||
+       !FlushInstructionCache(GetCurrentProcess(),relay,14)||
+       !VirtualProtect(site,5,PAGE_EXECUTE_READWRITE,&protection))return false;
+    // The four-byte displacement at 0x90fa8 is aligned.
+    bool ok=site[0]==0xe8&&InterlockedCompareExchange(reinterpret_cast<LONG*>(site+1),LONG(delta),old)==old;
+    VirtualProtect(site,5,protection,&ignored);
+    FlushInstructionCache(GetCurrentProcess(),site,5);
+    return ok;
 }
 bool drawItem(void* world,Tool* tool,Tool** hover,float x,float y,float scale,int state,bool inputEnabled,bool detail){
     bool clicked=reinterpret_cast<Draw>(originalDraw)(world,tool,hover,x,y,scale,state,inputEnabled,detail);
@@ -112,7 +154,6 @@ bool install(){
     static constexpr unsigned char bindBytes[]={0x4c,0x8b,0xdc,0x49,0x89,0x5b,0x18,0x49,0x89,0x6b,0x20,0x49,0x89,0x53,0x10};
     static constexpr unsigned char drawBytes[]={0x48,0x8b,0xc4,0x48,0x89,0x58,0x18,0x55,0x56,0x57,0x41,0x54,0x41,0x55,0x41,0x56};
     if(!host->installInlineHook||
-       std::memcmp(base+0x745cf,"\xe8\x1c\x08\xfe\xff",5)||
        std::memcmp(base+0x20d70,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x48\x8b\x41\x08\x48\x8b\xfa",17)||
        std::memcmp(base+0x9afc4,"\xe8\xd7\x65\x30\x00",5)||
        std::memcmp(base+0xa62a0,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x48\x8b\xd9\x48\x8b\xfa",16)||
@@ -121,11 +162,10 @@ bool install(){
                    reinterpret_cast<void*>(sectionText),&previousText,"BuildMenu section title"))return false;
     return host->installInlineHook(base+0x3a15a0,reinterpret_cast<void*>(drawItem),&originalDraw,
                 drawBytes,sizeof drawBytes,"BuildMenu menu selection")&&
-           host->installInlineHook(base+0x54df0,reinterpret_cast<void*>(bindItem),&originalBind,
-                bindBytes,sizeof bindBytes,"BuildMenu menu registration");
+           installFinish();
 }
-int registerItem(const TsmBuildMenuItem* item){
-    if(!registry.add(item)){
+int registerButton(const TsmBuildMenuItem* item,int title,int position){
+    if(!registry.add(item,title,position)){
         host->log("BuildMenu rejected invalid, duplicate, late or unsupported registration");
         return 0;
     }
@@ -137,10 +177,14 @@ int registerItem(const TsmBuildMenuItem* item){
         host->log("BuildMenu disabled. Check game version and conflicting menu hooks.");
         return 0;
     }
-    host->log("BuildMenu accepted %s in %s",item->id,item->section);
+    host->log("BuildMenu accepted %s in %s",item->id,item->category);
     return 1;
 }
-const TsmBuildMenuApi api{sizeof(api),registerItem};
+int registerItem(const TsmBuildMenuItem* item){return registerButton(item,0,-1);}
+int registerNative(const TsmBuildMenuItem* item,int title,int position){
+    return title>0?registerButton(item,title,position):0;
+}
+const TsmBuildMenuApi api{sizeof(api),registerItem,registerNative};
 }
 extern "C" __declspec(dllexport) unsigned TsmPluginApiVersion(){return TSM_API_VERSION;}
 extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInfo* info){
@@ -149,6 +193,6 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->engineModule||!h->exeBase||!h->exeModule)return 1;
     host=h;
     info->name="BuildMenu";
-    info->version="1.0.0";
+    info->version="1.1.0";
     return h->provide(TSM_SERVICE_BUILDMENU,TSM_BUILDMENU_VERSION,&api)?0:1;
 }

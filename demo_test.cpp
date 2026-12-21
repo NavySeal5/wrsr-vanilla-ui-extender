@@ -9,7 +9,8 @@ static bool available;
 static void logLine(const char*,...){}
 static const void* consume(const char* name,unsigned version){
     assert(!strcmp(name,TSM_SERVICE_BUILDMENU)&&version==1);
-    static TsmBuildMenuApi api{sizeof(api),[](const TsmBuildMenuItem* p){return int(registry.add(p));}};
+    static TsmBuildMenuApi api{sizeof(api),[](const TsmBuildMenuItem* p){return int(registry.add(p));},
+        [](const TsmBuildMenuItem* p,int title,int gap){return int(registry.add(p,title,gap));}};
     return available?&api:nullptr;
 }
 int main(){
@@ -33,18 +34,28 @@ int main(){
         assert(!start());
         if(pass==2)assert(registry.add(&dam));
         registry.seal();
-        assert(registry.count==(pass?5:4));
-        int number=0;
+        assert(registry.count==(pass?10:9));
+        const int titles[]={0,0,0,0,0,0x10633,0x105d3,0x105d9,0x105eb,0x105ef};
+        const int gaps[]={0,0,0,0,0,-1,1,-1,0,-1};
+        int custom=0;
+        bool seen[10]{};
         for(int i=0;i<registry.count;++i){
             auto& b=registry.buttons[i];
-            if(pass&&i==2){assert(!strcmp(b.tool.name,dam.id));continue;}
-            char id[64],icon[64];
-            sprintf_s(id,"buildmenu_demo_%d",++number);
+            if(!strcmp(b.tool.name,dam.id)){assert(pass&&custom==2);continue;}
+            int number=0;
+            assert(sscanf_s(b.tool.name,"buildmenu_demo_%d",&number)==1);
+            assert(number>=1&&number<=9&&!seen[number]);
+            seen[number]=true;
+            char icon[64];
             sprintf_s(icon,"gui/buildmenu_demo_%d.png",number);
-            assert(!strcmp(id,b.tool.name)&&!strcmp(icon,b.tool.icon)&&b.click&&b.context);
-            assert(!wcscmp(b.title,number==1?L"Demo A":number==4?L"Demo B":L"Dams"));
+            assert(!strcmp(icon,b.tool.icon)&&b.click&&b.context);
+            assert(b.nativeTitle==titles[number]);
+            if(number<=4){
+                assert(++custom==number);
+                assert(!wcscmp(b.title,number==1?L"Demo A":number==4?L"Demo B":L"Dams"));
+            }else assert(b.position==gaps[number]);
             assert(GetFileAttributesA(icon)!=INVALID_FILE_ATTRIBUTES);
         }
     }
-    puts("PASS demo DLL, missing service, standalone layout, both Dam load orders and icon paths");
+    puts("PASS demo DLL, five native targets, missing service, both Dam orders and nine icon paths");
 }
