@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <bcrypt.h>
 #include <cstdio>
+#include <cmath>
 #include <intrin.h>
 #include "tesmio_api.h"
 #include "places.h"
@@ -371,7 +372,8 @@ int registerChoices(const char* parent,const TsmVanillaUIExtenderChoice* options
     return 1;
 }
 #include "place_hooks.inl"
-const TsmVanillaUIExtenderApi api{sizeof(api),registerItem,registerNative,registerCategoryItem,registerSidebarAction,registerChoices,registerPlaceAction};
+#include "building_sections.inl"
+const TsmVanillaUIExtenderApi api{sizeof(api),registerItem,registerNative,registerCategoryItem,registerSidebarAction,registerChoices,registerPlaceAction,registerBuildingSection};
 }
 extern "C" __declspec(dllexport) unsigned TsmPluginApiVersion(){return TSM_API_VERSION;}
 extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInfo* info){
@@ -380,6 +382,6 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->engineModule||!h->exeBase||!h->exeModule)return 1;
     host=h;
     info->name="Vanilla UI Extender";
-    info->version="1.5.0";
+    info->version="1.6.0";
     return h->provide(TSM_SERVICE_VANILLA_UI_EXTENDER,TSM_VANILLA_UI_EXTENDER_VERSION,&api)?0:1;
 }

@@ -19,4 +19,8 @@ try {
     if($LASTEXITCODE){throw 'UI test build failed'}
     & .\place_test.exe
     if($LASTEXITCODE){throw 'UI test failed'}
+    & cl.exe @flags /Fesection_test.exe ..\section_test.cpp bcrypt.lib
+    if($LASTEXITCODE){throw 'Section test build failed'}
+    & .\section_test.exe
+    if($LASTEXITCODE){throw 'Section test failed'}
 } finally {Pop-Location}

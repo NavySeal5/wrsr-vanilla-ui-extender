@@ -28,6 +28,27 @@ enum VuePlace {
     VUE_ECONOMY, VUE_VEHICLES, VUE_LINES, VUE_OVERLAYS, VUE_REPLACEMENT,
     VUE_MINIMAP, VUE_VIEW, VUE_BUILD_SETTINGS, VUE_PLACE_COUNT
 };
+// Borrowed for this call only. Coordinates and returned height are in scaled pixels.
+typedef struct TsmBuildingFrame {
+    unsigned structSize;
+    const char* asset;
+    unsigned buildingType;
+    float mapX, mapZ, x, y, scale;
+    void *context, *window;
+    const void* building;
+    void *manager, *font;
+    void (*print)(void*,void*,float,float,unsigned,const wchar_t*,...);
+    unsigned long long expansionId;
+} TsmBuildingFrame;
+typedef struct TsmBuildingSection {
+    unsigned structSize;
+    const char* id;
+    const wchar_t* title;
+    int order;
+    int (*visible)(const TsmBuildingFrame*,void*); // Optional. Null shows all completed buildings.
+    float (*draw)(const TsmBuildingFrame*,void*); // Expanded body only. Return height used.
+    void* userData;
+} TsmBuildingSection;
 typedef struct TsmVanillaUIExtenderApi {
     unsigned structSize;
     int (*registerItem)(const TsmVanillaUIExtenderItem*);
@@ -46,4 +67,6 @@ typedef struct TsmVanillaUIExtenderApi {
     int (*registerChoices)(const char* parentId,const TsmVanillaUIExtenderChoice* choices,unsigned count);
     // Since 1.5. Check structSize. Actions keep the native tab selected.
     int (*registerPlaceAction)(int place,const TsmSidebarAction*);
+    // Since 1.6. Append a collapsible section after the native sections.
+    int (*registerBuildingSection)(const TsmBuildingSection*);
 } TsmVanillaUIExtenderApi;

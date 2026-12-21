@@ -96,7 +96,7 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
 }
 extern "C" __declspec(dllexport) int TsmPluginStart(){
     auto api=static_cast<const TsmVanillaUIExtenderApi*>(host->consume(TSM_SERVICE_VANILLA_UI_EXTENDER,TSM_VANILLA_UI_EXTENDER_VERSION));
-    if(!api||api->structSize<sizeof(*api)||!api->registerItem||!api->registerNative||!api->registerCategoryItem||!api->registerSidebarAction||!api->registerChoices||!api->registerPlaceAction){
+    if(!api||api->structSize<offsetof(TsmVanillaUIExtenderApi,registerBuildingSection)||!api->registerItem||!api->registerNative||!api->registerCategoryItem||!api->registerSidebarAction||!api->registerChoices||!api->registerPlaceAction){
         host->log("Vanilla UI Extender Demo needs Vanilla UI Extender 1.5. Enable VanillaUIExtender.dll and restart.");
         return 0;
     }

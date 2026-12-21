@@ -1,4 +1,4 @@
-# Vanilla UI Extender 1.5.0
+# Vanilla UI Extender 1.6.0
 
 Vanilla UI Extender adds [extra buttons](#extra-buttons), [left sidebar actions](SIDEBAR.md), construction categories, sections and buttons in Workers & Resources 1.2.0.9.
 It uses TesmioLoader API 4. Build with Visual Studio 2022 and PowerShell.
@@ -178,3 +178,42 @@ The first two Economy buttons use the space after the tabs. Other panel
 buttons extend the row past the right edge to clear the game controls.
 Buttons outside the screen width are hidden. The two toolbars extend to the left.
 Test with your UI scale before release.
+
+## Native building sections
+
+Vanilla UI Extender 1.6 appends collapsible sections to the normal window of a
+completed building. The game draws its sections first. Each mod supplies its
+own content. Register during TesmioLoader Start. Check the service size before
+reading the new field. The version 1 service name and older fields stay the same.
+
+```cpp
+int matchesFactory(const TsmBuildingFrame* f, void*) {
+    return strcmp(f->asset, "example_factory") == 0;
+}
+float drawReport(const TsmBuildingFrame* f, void*) {
+    f->print(f->manager, f->font, f->x + 12 * f->scale, f->y,
+             0xff222222U, L"%ls", L"Factory report");
+    return 25 * f->scale;
+}
+bool addReport(const TsmVanillaUIExtenderApi* api) {
+    TsmBuildingSection s{sizeof(s), "example.report", L"Report", 200,
+                         matchesFactory, drawReport, nullptr};
+    return api && api->structSize >= offsetof(TsmVanillaUIExtenderApi, registerBuildingSection)
+            + sizeof(api->registerBuildingSection) && api->registerBuildingSection
+            && api->registerBuildingSection(&s);
+}
+```
+
+The service copies the ID and title. Keep callbacks and user data valid until
+exit. IDs must be unique and contain 1 to 63 bytes. Titles use 1 to 95 wide
+characters. Up to 32 sections can register. Lower order values come first.
+Equal values use the ID in byte order. Registration closes at the first layout.
+
+The optional visibility callback runs before the heading. Return zero to
+skip the section. The draw callback runs only when expanded. Its origin
+already includes the heading. Return the body height in scaled pixels.
+Use the frame and native pointers only during the call. Use expansionId to
+identify one open section in one window. The ID changes after collapse and
+reopen. State expires after three seconds away or on building change.
+Do not pass exceptions across the DLL boundary. A negative or nonfinite
+height disables that section. The service updates the native scroll area.

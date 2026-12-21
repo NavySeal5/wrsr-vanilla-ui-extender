@@ -20,7 +20,7 @@ static const void* consume(const char* name,unsigned version){
         },[](int target,const TsmSidebarAction* p){
             assert(target>=0&&target<VUE_PLACE_COUNT);
             return int(places[target].add(target,p));
-        }};
+        },nullptr};
     return available?&api:nullptr;
 }
 int main(){
