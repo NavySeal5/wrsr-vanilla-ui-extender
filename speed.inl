@@ -209,7 +209,11 @@ int registerButtons(const TsmSpeedButton* items,unsigned count){
     if(!candidate.add(items,count)){
         host->log("Vanilla UI Extender rejected invalid, duplicate, excess or late speed buttons");return 0;
     }
-    if(!ensureBar()){host->log("Vanilla UI Extender speed controls unavailable. Check game bindings.");return 0;}
+    if(!ensureBar()){
+        host->log("Vanilla UI Extender speed controls unavailable. Check game bindings.");
+        selfProblem(L"Extra speed buttons are off. The game version or another mod does not match.");
+        return 0;
+    }
     bool hasIcon=false;
     for(unsigned i=0;i<count;++i)if(items[i].icon&&*items[i].icon)hasIcon=true;
     if(hasIcon&&!ensureIcons())host->log("Vanilla UI Extender uses speed text because icon loading is unavailable");
@@ -264,6 +268,7 @@ bool installPanel(){
 int registerPanel(Value value,void* data){
     if(!value||panelValue||row.sealed||!ensureBar()||!installPanel()){
         host->log("Vanilla UI Extender rejected satiety panel. Check registration and native bindings.");
+        if(value&&!panelValue&&!row.sealed)selfProblem(L"The satiety panel is off. The game version or another mod does not match.");
         return 0;
     }
     panelValue=value;

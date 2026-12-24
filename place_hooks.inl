@@ -158,6 +158,7 @@ int registerPlace(int target,const TsmSidebarAction* action,decltype(Action::dra
     if(!place.add(target,action,draw))return 0;
     const bool ready=ensureIcons();
     bool ok=ready&&iconReady(action->id,L"maintab");
+    const bool icon=ok;
     if(ok){
         auto route=[](size_t offset,DrawPanel fn){
             return routeSidebarCall(host->exeBase+offset,panelDraw.slot,reinterpret_cast<void*>(fn));
@@ -173,6 +174,7 @@ int registerPlace(int target,const TsmSidebarAction* action,decltype(Action::dra
     }
     if(ok&&draw)ok=watchPanel()&&installTabBody(target);
     if(!ok)--place.entries.count;
+    if(!ready||(icon&&!ok))selfProblem(L"Some extra panel buttons and tabs are off. The game version or another mod does not match.");
     host->log("Vanilla UI Extender %s action %s at %d",ok?"accepted":"rejected",action->id,target);
     return int(ok);
 }

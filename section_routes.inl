@@ -189,6 +189,7 @@ void installListSites(bool top,const char* anchor){
         if(s.length>=14&&s.length<=sizeof s.bytes&&!memcmp(site,s.bytes,s.length)&&
            host->installInlineHook(site,s.entry,&listResume[i],s.bytes,s.length,anchor))return true;
         host->log("Vanilla UI Extender unavailable %s at %x",anchor,s.heading);
+        selfProblem(L"Some building window sections are not at the selected position. The game version or another mod does not match.",site);
         return false;
     };
     if(top){
@@ -212,6 +213,7 @@ void installRoutes(int placement,const char* anchor){
         auto site=host->exeBase+rva;
         if(memcmp(site,bytes,sizeof bytes)||!host->installInlineHook(site,fn,old,bytes,sizeof bytes,name)){
             host->log("Vanilla UI Extender unavailable anchor %s. Using missing anchor policy.",name);
+            selfProblem(L"Some building window sections are not at the selected position. The game version or another mod does not match.",site);
             return false;
         }
         return true;

@@ -151,6 +151,16 @@ typedef struct TsmMapLayer {
     void (*draw)(const TsmMapFrame*,void*);
     void* userData;
 } TsmMapLayer;
+// Since 1.20. A problem that stops a mod or a part of a mod, for the player.
+typedef struct TsmProblem {
+    unsigned structSize;
+    const wchar_t* mod;     // Player-visible mod name. Maximum 63 characters.
+    // Player-visible text, maximum 255 characters. Example:
+    // "The mod is off. Another mod uses a game function that it needs."
+    const wchar_t* reason;
+    const void* site;       // Optional. The changed game code. The extender finds the DLL that the jump goes to.
+    const void* target;     // Optional. A function of the other mod, if known (for example from an import slot). Used before site.
+} TsmProblem;
 typedef struct TsmVanillaUIExtenderApi {
     unsigned structSize;
     int (*registerItem)(const TsmVanillaUIExtenderItem*);
@@ -190,4 +200,9 @@ typedef struct TsmVanillaUIExtenderApi {
     int (*registerTexture)(const char* path);
     // Since 1.17. Call it during startup.
     int (*registerMapLayer)(const TsmMapLayer*);
+    // Since 1.20. Call it from TsmPluginStart or later, on any thread. The strings are
+    // copied, so the mod can return an error and be unloaded.
+    // Returns 1 if the player will see it in the main menu. Always writes to the loader log
+    // if the data is valid.
+    int (*reportProblem)(const TsmProblem*);
 } TsmVanillaUIExtenderApi;

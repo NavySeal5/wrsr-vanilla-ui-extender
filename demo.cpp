@@ -7,6 +7,7 @@
 
 namespace {
 const TsmHost* host;
+const TsmVanillaUIExtenderApi* shared;
 struct Example {
     const char* id;
     const char* section;
@@ -185,6 +186,14 @@ volatile LONG openDialog=0;
 DWORD WINAPI show(void* context){
     MessageBoxW(nullptr,static_cast<Example*>(context)->message,L"Vanilla UI Extender Demo",
                 MB_OK|MB_ICONINFORMATION|MB_SETFOREGROUND);
+    // Problem reports, since 1.20. Only the main menu entry sends this test report.
+    if(!strcmp(static_cast<Example*>(context)->id,"vue_demo_main")&&
+       shared->structSize>=offsetof(TsmVanillaUIExtenderApi,reportProblem)+sizeof(shared->reportProblem)&&
+       shared->reportProblem){
+        const TsmProblem problem{sizeof(problem),L"Vanilla UI Extender Demo",
+            L"This is a test message. No mod has a problem.",nullptr,reinterpret_cast<const void*>(&show)};
+        if(!shared->reportProblem(&problem))host->log("Vanilla UI Extender Demo test report will not show");
+    }
     InterlockedExchange(&openDialog,0);
     return 0;
 }
@@ -222,7 +231,7 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->log||!h->consume)return 1;
     host=h;
     info->name="Vanilla UI Extender Demo";
-    info->version="1.19.0";
+    info->version="1.20.0";
     return 0;
 }
 extern "C" __declspec(dllexport) int TsmPluginStart(){
@@ -231,6 +240,7 @@ extern "C" __declspec(dllexport) int TsmPluginStart(){
         host->log("Vanilla UI Extender Demo needs Vanilla UI Extender 1.5. Enable VanillaUIExtender.dll and restart.");
         return 0;
     }
+    shared=api;
     if(api->structSize>=offsetof(TsmVanillaUIExtenderApi,registerBuildingAction)+sizeof(api->registerBuildingAction)
        &&api->registerBuildingAction){
         const TsmBuildingAction action{sizeof(action),"vue_demo_h",L"Demo - Heating plant",100,heatingPlant,

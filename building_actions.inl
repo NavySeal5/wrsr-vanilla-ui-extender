@@ -143,6 +143,7 @@ int registerAction(const TsmBuildingAction* p){
     if(!ready){
         count=0;
         host->log("Vanilla UI Extender building actions unavailable. Check game build and hooks.");
+        selfProblem(L"Building action buttons are off. The game version or another mod does not match.");
         return 0;
     }
     host->log("Vanilla UI Extender registered building action %s",p->id);

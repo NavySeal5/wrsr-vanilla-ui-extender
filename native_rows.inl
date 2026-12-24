@@ -213,12 +213,16 @@ void updateOverlayTable(){
     if(delta<INT32_MIN||delta>INT32_MAX||memcmp(address,"\x48\x8d\x3d",3)||
        memcmp(limit,"\x83\xfb",2)||limit[2]!=overlayBase+overlayExtras||
        memcmp(limit+3,"\x0f\x8c\x65\xfe\xff\xff",6)){
-        host->log("Vanilla UI Extender overlay loop mismatch");return;
+        host->log("Vanilla UI Extender overlay loop mismatch");
+        selfProblem(L"Extra overlay buttons are off. The game version or another mod does not match.",address);
+        return;
     }
     int32_t old;
     memcpy(&old,address+3,4);
     if(address+7+old!=b+0xa2a8a8&&old!=delta){
-        host->log("Vanilla UI Extender overlay table already modified");return;
+        host->log("Vanilla UI Extender overlay table already modified");
+        selfProblem(L"Extra overlay buttons are off. The game version or another mod does not match.",address);
+        return;
     }
     DWORD protection,ignored;
     size_t length=limit+3-address;

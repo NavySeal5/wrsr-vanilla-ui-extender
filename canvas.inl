@@ -46,6 +46,7 @@ bool bindDrawing(){
     if(!drawing){
         drawing=resolveDrawing()?1:-1;
         if(drawing<0)host->log("Vanilla UI Extender drawing tools unavailable. Check game version and draw imports.");
+        if(drawing<0)selfProblem(L"Drawing tools are off. The game version or another mod does not match.");
     }
     return drawing>0;
 }
@@ -309,7 +310,9 @@ int registerTexture(const char* path){
     }
     if(!textureFile(path))return 0;
     if(!loaderReady()){
-        host->log("Vanilla UI Extender textures unavailable. Check game version and hooks.");return 0;
+        host->log("Vanilla UI Extender textures unavailable. Check game version and hooks.");
+        selfProblem(L"Mod images are off. The game version or another mod does not match.");
+        return 0;
     }
     strcpy_s(textures[textureCount].path,path);
     textures[textureCount].object=nullptr;

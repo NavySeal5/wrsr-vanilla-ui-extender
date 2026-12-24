@@ -3,6 +3,7 @@
 struct MainRow { wchar_t title[256]; int style; };
 struct MainList { int count; MainRow rows[30]; };
 static_assert(sizeof(MainRow)==0x204 && sizeof(MainList)==0x4e5c-0x11e0);
+namespace problems { void frame(); }
 Sidebar mainActions;
 Finish previousMain;
 // The native builder handles the selection from the previous frame before
@@ -22,6 +23,7 @@ struct MainLayout {
     void arrange(MainList& list){
         mainActions.sortAndSeal();
         owner=nullptr;
+        if(!mainActions.count)return; // The hook is also there for problem reports only.
         int n=list.count;
         if(n<=0||n>30-mainActions.count){
             static bool warned=false;
@@ -63,6 +65,7 @@ void buildMain(void* object){
     previousMain(object);
     mainLayout.arrange(list);
     if(action)action->click(action->context);
+    problems::frame();
 }
 bool installMain(){
     auto site=host->exeBase+0x27cb17;
@@ -70,6 +73,11 @@ bool installMain(){
         !memcmp(site-8,"\x83\xf8\x01\x75\x0a\x48\x8b\xcf",8)&&
         !memcmp(site+5,"\xeb\x2b\x83\xf8\x14",5)&&
         routeBuilder(site,buildMain,previousMain,"main menu");
+}
+// Patch only during startup. TsmPluginStart calls this, so later calls only read the result.
+bool mainReady(){
+    static const bool ready=installMain();
+    return ready;
 }
 bool addMainAction(const TsmMainMenuAction* action){
     if(!action||action->structSize<sizeof(*action)||action->position<VUE_MAIN_BEFORE_EXIT||
@@ -84,8 +92,7 @@ int registerMainMenuAction(const TsmMainMenuAction* action){
         host->log("Vanilla UI Extender rejected invalid, duplicate, excess or late main menu entry");
         return 0;
     }
-    static const bool ready=installMain();
-    if(!ready){
+    if(!mainReady()){
         --mainActions.count;
         host->log("Vanilla UI Extender main menu disabled. Check game version and builder call.");
         return 0;

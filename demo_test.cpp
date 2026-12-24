@@ -36,6 +36,11 @@ static void logLine(const char* format,...){
     logged+='\n';
 }
 static int textureCount,layerCount;
+static TsmMainMenuAction menuEntry{};
+static TsmProblem reported{};
+static std::wstring reportedMod,reportedReason;
+static HANDLE reportDone;
+static int dialogCount;
 static TsmMapLayer layers[2];
 static const void* consume(const char* name,unsigned version){
     assert(!strcmp(name,TSM_SERVICE_VANILLA_UI_EXTENDER)&&version==1);
@@ -93,6 +98,12 @@ static const void* consume(const char* name,unsigned version){
     api.registerMapLayer=[](const TsmMapLayer* p){
         assert(layerCount<2&&p->structSize==sizeof(*p)&&p->draw&&p->visible);
         layers[layerCount++]=*p;
+        return 1;
+    };
+    api.registerMainMenuAction=[](const TsmMainMenuAction* a){menuEntry=*a;return 1;};
+    api.reportProblem=[](const TsmProblem* p){
+        reported=*p;reportedMod=p->mod;reportedReason=p->reason;
+        SetEvent(reportDone);
         return 1;
     };
     api.structSize=available&&legacy?unsigned(offsetof(TsmVanillaUIExtenderApi,registerBuildingSectionAt)):sizeof(api);
@@ -176,7 +187,56 @@ static void testMap(const TsmBuildingSection& details){
     assert(lineCalls==1&&projected==1&&texts==1&&lastText==L"Demo map layer");
     puts("PASS map layers, square position and projected label");
 }
+// The test must not open a window. Replace the MessageBoxW import of the demo.
+static int WINAPI fakeMessageBox(HWND,const wchar_t* text,const wchar_t*,UINT){
+    assert(!wcscmp(text,L"You opened this dialog from the main menu."));
+    ++dialogCount;
+    return IDOK;
+}
+static void replaceMessageBox(HMODULE module){
+    auto base=reinterpret_cast<unsigned char*>(module);
+    auto nt=reinterpret_cast<IMAGE_NT_HEADERS*>(base+reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    auto import=reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(
+        base+nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress);
+    for(;import->Name;++import){
+        auto names=reinterpret_cast<IMAGE_THUNK_DATA*>(base+import->OriginalFirstThunk);
+        auto slots=reinterpret_cast<IMAGE_THUNK_DATA*>(base+import->FirstThunk);
+        for(;names->u1.AddressOfData;++names,++slots){
+            if(IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal)||
+               strcmp(reinterpret_cast<IMAGE_IMPORT_BY_NAME*>(base+names->u1.AddressOfData)->Name,"MessageBoxW"))continue;
+            DWORD old;
+            auto changed=VirtualProtect(slots,sizeof *slots,PAGE_READWRITE,&old);
+            assert(changed);
+            slots->u1.Function=reinterpret_cast<ULONGLONG>(&fakeMessageBox);
+            VirtualProtect(slots,sizeof *slots,old,&old);
+            return;
+        }
+    }
+    assert(!"MessageBoxW import not found");
+}
+static void testReport(HMODULE dll){
+    assert(menuEntry.onClick);
+    replaceMessageBox(dll);
+    menuEntry.onClick(menuEntry.userData);
+    assert(WaitForSingleObject(reportDone,5000)==WAIT_OBJECT_0&&dialogCount==1);
+    HMODULE target=nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       reinterpret_cast<LPCWSTR>(reported.target),&target);
+    assert(target==dll&&!reported.site&&reported.structSize==sizeof(TsmProblem));
+    assert(reportedMod==L"Vanilla UI Extender Demo"&&reportedReason==L"This is a test message. No mod has a problem.");
+    // An extender before 1.20 has no report function.
+    auto api=const_cast<TsmVanillaUIExtenderApi*>(static_cast<const TsmVanillaUIExtenderApi*>(
+        consume(TSM_SERVICE_VANILLA_UI_EXTENDER,1)));
+    api->structSize=unsigned(offsetof(TsmVanillaUIExtenderApi,reportProblem));
+    ResetEvent(reportDone);
+    Sleep(200); // The first dialog thread must end.
+    menuEntry.onClick(menuEntry.userData);
+    assert(WaitForSingleObject(reportDone,500)==WAIT_TIMEOUT&&dialogCount==2);
+    api->structSize=sizeof *api;
+    puts("PASS test report after the main menu dialog, with a target in the demo DLL");
+}
 int main(){
+    reportDone=CreateEventW(nullptr,TRUE,FALSE,nullptr);
     auto dll=LoadLibraryW(L".\\VanillaUIExtenderDemo.dll");
     assert(dll);
     auto init=(TsmPluginInitFn)GetProcAddress(dll,TSM_EXPORT_INIT);
@@ -326,6 +386,7 @@ int main(){
             assert(GetFileAttributesA(icon)!=INVALID_FILE_ATTRIBUTES);
         }
     }
+    testReport(dll);
     // Load the demo again. No building section has drawn then.
     assert(FreeLibrary(dll));
     dll=LoadLibraryW(L".\\VanillaUIExtenderDemo.dll");

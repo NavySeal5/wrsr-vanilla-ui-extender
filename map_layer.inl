@@ -255,6 +255,7 @@ int registerLayer(const TsmMapLayer* p){
         auto reason=install();
         patched=reason?-1:1;
         if(reason)host->log("Vanilla UI Extender map layers unavailable. %s.",reason);
+        if(reason)selfProblem(L"Map layers are off. The game version or another mod does not match.");
     }
     if(patched<0){
         std::move(layers+pos+1,layers+count,layers+pos);

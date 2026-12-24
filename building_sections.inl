@@ -208,6 +208,7 @@ int registerBuildingSectionAt(const TsmBuildingSection* p,int placement,const ch
     if(!ready){
         building::count=0;
         host->log("Vanilla UI Extender building layout unavailable. Check game version and layout hooks.");
+        selfProblem(L"Building window sections are off. The game version or another mod does not match.");
         return 0;
     }
     if(placement!=VUE_BOTTOM)building::installRoutes(placement,building::canonical(anchor));

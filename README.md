@@ -1,4 +1,4 @@
-# Vanilla UI Extender 1.19.0
+# Vanilla UI Extender 1.20.0
 
 Vanilla UI Extender adds [extra buttons](#extra-buttons), [left sidebar actions](SIDEBAR.md), construction categories, sections and buttons in Workers & Resources 1.2.0.9.
 It uses TesmioLoader API 4. Build with Visual Studio 2022 and PowerShell.
@@ -29,6 +29,53 @@ See [Drawing and map](DRAWING.md). These functions were not tested in the game y
 The extender does not supply windows. It supplies the buttons that are the entry points.
 Each mod opens and draws its own window from the callback of its button.
 Version 1.19 removed the window functions of version 1.18. Version 1.18 was never published.
+
+## Problem reports
+
+Since 1.20, a mod that cannot start can tell the player. A usual cause is a game
+function that a different mod changed. The extender writes the report to the loader
+log and shows one dialog, **Mod problems**, after the main menu appears.
+Call `reportProblem` from TsmPluginStart or later, on any thread. The extender
+copies the strings. Thus the mod can return an error and be unloaded.
+
+```cpp
+void report(const wchar_t* reason,const void* site){
+    auto api=static_cast<const TsmVanillaUIExtenderApi*>(
+        host->consume(TSM_SERVICE_VANILLA_UI_EXTENDER,TSM_VANILLA_UI_EXTENDER_VERSION));
+    if(api&&api->structSize>=offsetof(TsmVanillaUIExtenderApi,reportProblem)
+            +sizeof(api->reportProblem)&&api->reportProblem){
+        TsmProblem problem{sizeof(problem),L"My Mod",reason,site,nullptr};
+        if(api->reportProblem(&problem))return;
+    }
+    // No extender, an old version or no main menu. Only the log has the information.
+    host->log("My Mod: %ls",reason);
+}
+
+// In TsmPluginStart, when a hook cannot be installed.
+report(L"The mod is off. Another mod uses a game function that it needs.",host->exeBase+hookRva);
+```
+
+| Field | Use |
+| --- | --- |
+| `mod` | Mod name for the player. Maximum 63 characters. |
+| `reason` | Text for the player. Maximum 255 characters. |
+| `site` | Optional. The changed game code. |
+| `target` | Optional. A function of the other mod, if known. Used before `site`. |
+
+The extender follows the jump at `site` or `target` to find the DLL.
+It shows the DLL name as **Found at the game function**. A return value of 1
+means that the player will see the report in the main menu. The loader log gets
+each valid report. It shows characters outside basic ASCII as `?`.
+The dialog shows each pair of mod and reason one time in a session, with a
+maximum of 8 reports and a count of the others. The limit is 32 reports.
+The extender also reports its own parts that cannot start.
+
+Limits:
+
+- The dialog shows only the mods that call this function.
+- The DLL is the newest one at the function. It is not necessarily the cause.
+- Without the extender, only the log has the information.
+- This function was not checked in the game yet.
 
 ## Speed buttons
 

@@ -44,6 +44,22 @@ Check that both toolbars above the minimap show only game controls.
 Repeat the checks at a different UI scale. Check that a click does not
 start construction or change a map filter.
 
+## Problem reports
+
+Use Extender and Demo 1.20.0. This test was not done in the game yet.
+
+1. Start the game. Check that no **Mod problems** dialog opens.
+2. Select **UI Extender Demo** on the main menu. Close its dialog.
+3. Wait in the main menu. Check that the **Mod problems** dialog shows
+   **Vanilla UI Extender Demo**, the test message and
+   **Found at the game function: VanillaUIExtenderDemo.dll**.
+4. Close the dialog. Check that the pointer and the menu operate normally.
+5. Do step 2 again. Check that the dialog does not open again. The extender
+   shows a report one time in a session.
+
+Do the test in the window mode that you use. In full screen mode, check that
+the dialog is in front of the game.
+
 ## Building sections
 
 Enable Vanilla UI Extender 1.7 and the demo. Select a completed building.

@@ -29,6 +29,8 @@ Sidebar sidebar;
 thread_local Hover sidebarHover;
 const TsmHost* host;
 inline unsigned char* engine;
+// A part of the extender cannot start. Defined in problems.inl.
+void selfProblem(const wchar_t* reason,const void* site=nullptr);
 inline bool matches(void* module,const char* expected) {
     wchar_t path[MAX_PATH];
     DWORD size=GetModuleFileNameW(static_cast<HMODULE>(module),path,MAX_PATH);
@@ -342,6 +344,7 @@ int registerSidebarAction(const TsmSidebarAction* action){
     if(!ready){
         --sidebar.count;
         host->log("Vanilla UI Extender sidebar unavailable. Check game bindings and other hooks.");
+        selfProblem(L"Buttons in the left sidebar are off. The game version or another mod does not match.");
         return 0;
     }
     host->log("Vanilla UI Extender accepted sidebar action %s",action->id);
@@ -353,7 +356,9 @@ bool categoryReady(const char* key){
        memcmp(b+0x91010,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x48\x8b\xd9\x33\xff",15)||
        memcmp(b+0xa6160,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x48\x8b\xd9\x48\x8b\xfa",16)||
        memcmp(b+0x54f20,"\x48\x89\x5c\x24\x10\x48\x89\x74\x24\x18\x57\x48\x81\xec\x50\x01",16)){
-        host->log("Vanilla UI Extender category bindings changed. Skipped %s",key);return false;
+        host->log("Vanilla UI Extender category bindings changed. Skipped %s",key);
+        selfProblem(L"New construction categories are off. The game version or another mod does not match.");
+        return false;
     }
     return iconReady(key,L"bottomtab");
 }
@@ -370,6 +375,7 @@ int registerButton(const TsmVanillaUIExtenderItem* item,int title,int position,c
         registry.customCount=before;
         --registry.count;
         if(!ready)host->log("Vanilla UI Extender disabled. Check game version and conflicting menu hooks.");
+        if(!ready)selfProblem(L"Construction menu buttons are off. The game version or another mod does not match.");
         return 0;
     }
     host->log("Vanilla UI Extender accepted %s in %s",item->id,item->category);
@@ -390,7 +396,9 @@ int registerChoices(const char* parent,const TsmVanillaUIExtenderChoice* options
        memcmp(base+0x55464,"\xe8\x97\xb7\xfc\xff",5)||
        memcmp(base+0x9bf50,"\xe8\x4b\x56\x30\x00",5)||
        memcmp(base+0x9bfdd,"\xe8\xbe\x55\x30\x00",5)){
-        host->log("Vanilla UI Extender choices require a registered parent and verified game bindings");return 0;
+        host->log("Vanilla UI Extender choices require a registered parent and verified game bindings");
+        if(registry.count)selfProblem(L"Button choices are off. The game version or another mod does not match.");
+        return 0;
     }
     if(!registry.attach(parent,options,count,reinterpret_cast<PushChoice>(base+0x20c00))){
         host->log("Vanilla UI Extender rejected invalid, duplicate or late choices");return 0;
@@ -403,10 +411,11 @@ int registerChoices(const char* parent,const TsmVanillaUIExtenderChoice* options
 #include "building_sections.inl"
 #include "building_actions.inl"
 #include "main_menu.inl"
+#include "problems.inl"
 #include "speed.inl"
 #include "map_layer.inl"
 const TsmVanillaUIExtenderApi api{sizeof(api),registerItem,registerNative,registerCategoryItem,registerSidebarAction,registerChoices,registerPlaceAction,registerBuildingSection,registerBuildingSectionAt,registerPlaceTab,registerMainMenuAction,topbar::registerButtons,topbar::registerPanel,buildingActions::registerAction,sizeof(TsmSpeedButton),
-    canvas::registerTexture,mapLayer::registerLayer};
+    canvas::registerTexture,mapLayer::registerLayer,problems::report};
 }
 extern "C" float sectionVisible(unsigned index){return building::visibleBlock(index);}
 extern "C" void listHeading(unsigned index,void* context,unsigned char* window,float* x,float* y,unsigned char* store){
@@ -422,6 +431,8 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->engineModule||!h->exeBase||!h->exeModule)return 1;
     host=h;
     info->name="Vanilla UI Extender";
-    info->version="1.19.0";
+    info->version="1.20.0";
     return h->provide(TSM_SERVICE_VANILLA_UI_EXTENDER,TSM_VANILLA_UI_EXTENDER_VERSION,&api)?0:1;
 }
+// Problem reports can arrive late. Patch the main menu during startup.
+extern "C" __declspec(dllexport) int TsmPluginStart(){mainReady();return 0;}
