@@ -56,6 +56,22 @@ void* loadPlaceIcons(void* manager,const char* path){
     return create(manager,path);
 }
 
+// The game hides some trade tabs. Use the same conditions as its two row loops
+// at 0x380D40 and 0x392F22. The second loop also shows the last tab.
+int tradeTabs(const unsigned char* world,const Tab& tab){
+    if(*reinterpret_cast<const int*>(world+0xc874)!=-1)return 1; // Only the return button.
+    const int total=int((tab.children.end-tab.children.begin)/0x50);
+    const int count=world[0x10438]?total:total-1;
+    if(count<1||count>16)return 8;
+    int shown=0;
+    for(int i=0;i<count;++i){
+        if((i==3||i==4)&&*reinterpret_cast<const int*>(world+0x5a0))continue;
+        if(i==6&&!*reinterpret_cast<const int*>(world+0x608))continue;
+        ++shown;
+    }
+    return shown;
+}
+
 // Each hook runs after the original draw and before the next texture bind.
 // Save the shared C3D panel geometry and tint for the rest of the game UI.
 template<int Target>
@@ -63,7 +79,7 @@ void drawPlace(void* panel,float u,float v,float w,float h,float angle,bool enab
     auto draw=reinterpret_cast<DrawPanel>(panelDraw.get());
     if(!draw)return;
     draw(panel,u,v,w,h,angle,enabled);
-    int target=Target;
+    int target=Target,tabs=0;
     auto b=host->exeBase;
     auto world=b+worldRva;
     if(panel!=b+0xa08070)return;
@@ -79,6 +95,7 @@ void drawPlace(void* panel,float u,float v,float w,float h,float angle,bool enab
         if(target!=VUE_ECONOMY)return;
         x=*reinterpret_cast<float*>(world+0xae84)*scale;
         y=*reinterpret_cast<float*>(world+0xae80);
+        tabs=tradeTabs(world,*tab);
     }
     auto& place=places[target];
     if(!place.entries.sealed||!place.entries.count||!(scale>0&&x>0&&y>=0))return;
@@ -100,7 +117,7 @@ void drawPlace(void* panel,float u,float v,float w,float h,float angle,bool enab
     for(int i=0;i<place.entries.count;++i){
         auto texture=place.textures[i];
         if(!texture)continue;
-        auto rect=cell(target,i,x,y,saved.w,scale);
+        auto rect=cell(target,i,x,y,saved.w,scale,tabs);
         if(rect.x<0||rect.x+rect.size>*reinterpret_cast<int*>(b+0x9e0374)*1.f)continue;
         auto& action=place.entries.actions[i];
         bind(texture);

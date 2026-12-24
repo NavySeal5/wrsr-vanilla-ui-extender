@@ -36,15 +36,20 @@ struct Cell {
     }
 };
 // Panel origin is the right edge and the game's title reference line.
-inline Cell cell(int target,int index,float x,float y,float width,float scale){
+// tabs is the number of trade tabs that the game shows now.
+inline Cell cell(int target,int index,float x,float y,float width,float scale,int tabs=8){
     float i=float(index);
     if(target==VUE_MINIMAP)
         return {x+.06f*width,y+(1.06f+i)*width,.88f*width};
     if(target!=VUE_ECONOMY)return {};
-    if(index<2)
-        return {x-(140-64*i)*scale,y+15*scale,56*scale};
+    // The game puts its first tab at 130 and the next tabs at steps of 64.
+    // Continue this row up to the panel edge. The other buttons use the title strip.
+    const int slot=tabs+index;
+    const auto fits=[&](int s){return (130+64*s)*scale<=x-70*scale;};
+    if(fits(slot))return {(130+64*slot)*scale,y+15*scale,56*scale};
+    i=float(index);
+    for(int s=tabs;s<slot&&fits(s);++s)--i;
     // Reserve the last 38 units for the close button.
-    i-=2;
     return {x-(64+29*i)*scale,y-25*scale,26*scale};
 }
 }

@@ -71,14 +71,15 @@ Use Extender 1.16 or later. Check each step at 80% and 100% UI scale.
 
 1. Select a completed building. Expand **Demo - Building details**.
 2. Check for a green rectangle, an orange line, the purple **H** image and
-   the **Demo click** button. No item covers the text or the next section.
+   the **Demo click** button with its label in the middle. No item covers the text or the next section.
 3. Hold the pointer on the button. Check for the tooltip.
 4. Click the button two times. Check that the count increases by two, and
    that the loader log has two lines with `button in building section`.
 5. Scroll the window. Click the button at the edge of the visible area.
    Check that a click on a hidden part of the button does nothing.
 6. Click with a construction tool active. Check that the tool does not build.
-7. Open **Economy and trade** and select **E**. Do steps 2 to 4 there. The log
+7. Open **Economy and trade**. Check that **E** is directly after the last game tab.
+   Select **E**. Do steps 2 to 4 there. The log
    line contains `button in economy tab`.
 8. Check that the game buttons still work.
 
@@ -113,6 +114,7 @@ takes the keyboard.
    other window has a grey title.
 3. Move the pointer on a window. The body is blue. Hold a mouse button.
    The body is yellow. The map does not react to this click.
+   Check that the game cursor stays visible above both windows.
 4. Drag a window by its title. Check that it stops at the screen edge and
    that clicks on its old position go to the game.
 5. Bring the second window to the front and type. Check for `character`

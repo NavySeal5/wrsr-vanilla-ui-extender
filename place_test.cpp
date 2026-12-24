@@ -178,6 +178,34 @@ int main(){
     auto& geometry=*reinterpret_cast<PanelState*>(memory+0xa082f8);
     geometry={55,55,{800,50,0}};
     auto initial=geometry;
+    {
+        // The first free place follows the last visible tab, without a gap.
+        *reinterpret_cast<int*>(world+0xc874)=-1;
+        Tab trade{};
+        trade.children={0x1000,0x1000+9*0x50,0x1000+9*0x50};
+        auto& hideTwo=*reinterpret_cast<int*>(world+0x5a0);
+        auto& showSeventh=*reinterpret_cast<int*>(world+0x608);
+        assert(tradeTabs(world,trade)==7);
+        showSeventh=1;assert(tradeTabs(world,trade)==8);
+        world[0x10438]=1;assert(tradeTabs(world,trade)==9);
+        hideTwo=1;assert(tradeTabs(world,trade)==7);
+        showSeventh=0;assert(tradeTabs(world,trade)==6);
+        *reinterpret_cast<int*>(world+0xc874)=2;assert(tradeTabs(world,trade)==1);
+        *reinterpret_cast<int*>(world+0xc874)=-1;
+        hideTwo=0;world[0x10438]=0;
+        for(float s:{.8f,1.f,1.5f})for(int tabs=1;tabs<=9;++tabs){
+            auto near_=[](float p,float q){return std::fabs(p-q)<.01f;};
+            Cell c[4];
+            for(int k=0;k<4;++k)c[k]=cell(VUE_ECONOMY,k,785*s,50*s,55*s,s,tabs);
+            assert(near_(c[0].x,(130+64*tabs)*s)&&near_(c[0].y,65*s)&&near_(c[0].size,56*s));
+            int strip=0;
+            for(int k=0;k<4;++k){
+                assert(c[k].x+c[k].size/2<785*s);
+                if(near_(c[k].y,65*s)){assert(!strip&&near_(c[k].x,(130+64*(tabs+k))*s));continue;}
+                assert(near_(c[k].y,25*s)&&near_(c[k].x,(785-64-29*strip)*s));++strip;
+            }
+        }
+    }
     TsmSidebarAction a{sizeof(a),"example",L"Action",0,[](void*){++clicks;},nullptr};
     static_assert(VUE_MINIMAP==5&&VUE_PLACE_COUNT==6);
     assert(!registerPlaceAction(6,&a)&&!registerPlaceAction(7,&a));
@@ -237,7 +265,7 @@ int main(){
         };
         clicks=0;
         if(!native){
-            auto r=cell(i,0,800,50.f,55,1);
+            auto r=cell(i,0,800,50.f,55,1,7);
             cursor={r.x+1,r.y+1,0};
         }
         down=true;
@@ -259,7 +287,7 @@ int main(){
             frame();
             assert(down&&clicks==1);
             if(i==VUE_ECONOMY){
-                auto r=cell(i,0,800,50,55,1);
+                auto r=cell(i,0,800,50,55,1,7);
                 pointerOffset=12;
                 cursor={r.x+11,r.y+1,0};
                 frame();
@@ -306,7 +334,7 @@ int main(){
             case VUE_REPLACEMENT:runRow<VUE_REPLACEMENT>(&panel);break;
             case VUE_OVERLAYS:runRow<VUE_OVERLAYS>(memory);break;
             default:{
-                cursor={index==base?665.f:index==base+1?730.f:250.f,80,0};
+                cursor={index==base?601.f:index==base+1?666.f:250.f,80,0};
                 drawPlace<-1>(memory+0xa08070,0,0,1,1,0,true);
                 TabPass pass(i,routes[i]);
                 geometry={64,64,{240,65,0}};

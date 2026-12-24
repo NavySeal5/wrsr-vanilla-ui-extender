@@ -121,6 +121,25 @@ struct Output {
     Output(const Output&)=delete;
 };
 
+// Replaced by tests.
+bool(*cursorArea)(float&,float&,float&)=canvas::cursorArea;
+bool(*toolActive)()=canvas::toolActive;
+bool(*drawCursor)(float,canvas::Cursor)=canvas::drawCursor;
+// True if a window covers the cursor. With an active tool the game shows other art.
+// Then the arrow is necessary only if the pointer itself is above a window.
+bool covered(const canvas::Cursor& c,bool tool){
+    Locked locked;
+    if(core.hit(c.x,c.y)>=0)return true;
+    if(tool)return false;
+    for(int k=0;k<core.openCount;++k){
+        const auto& w=core.windows[core.order[k]];
+        for(int i=0;i<w.areaCount;++i){
+            const auto& r=w.areas[i];
+            if(c.x<r.right&&c.x+c.size>r.left&&c.y<r.bottom&&c.y+c.size>r.top)return true;
+        }
+    }
+    return false;
+}
 float gameScale(){
     float value=1;
     if(host->readablePtr(host->exeBase+scaleRva,sizeof value))memcpy(&value,host->exeBase+scaleRva,sizeof value);
@@ -170,6 +189,14 @@ void draw(){
         context->RSSetScissorRects(1,&scissor);
         run(w,[](const Entry& e,const void* f){e.draw(static_cast<const TsmWindowFrame*>(f),e.data);},&frame);
     }
+    canvas::Cursor cursor{};
+    if(!cursorArea(cursor.x,cursor.y,cursor.size)||!covered(cursor,toolActive()))return;
+    const Output saved(context.Get());
+    ID3D11RenderTargetView* view=target.Get();
+    context->OMSetRenderTargets(1,&view,nullptr);
+    context->RSSetViewports(1,&viewport);
+    context->RSSetScissorRects(1,&scissor);
+    drawCursor(frame.height,cursor);
 }
 void present(){
     try{dispatch();draw();}

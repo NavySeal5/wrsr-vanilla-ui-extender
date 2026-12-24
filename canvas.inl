@@ -244,7 +244,9 @@ int button(const TsmCanvas* c,float x,float y,float width,float height,const wch
         auto font=*reinterpret_cast<void**>(base+0x9df338);
         auto centre=reinterpret_cast<decltype(TsmBuildingFrame::print)>(import(centreImport));
         auto print=centre?centre:*reinterpret_cast<decltype(TsmBuildingFrame::print)*>(base+0x8b1920);
-        if(font&&print)print(base+0x9e0fc0,font,centre?x+width/2:x+8*tools->scale,
+        // The game measures the x of centred text from the middle of the screen.
+        const float middle=*reinterpret_cast<int*>(base+0x9e0374)*.5f;
+        if(font&&print)print(base+0x9e0fc0,font,centre?x+width/2-middle:x+8*tools->scale,
                              y+(height-22*tools->scale)/2,0xff990000U,L"%ls",label);
         // Text can bind the font texture.
         bindWhite();
@@ -274,6 +276,33 @@ void drawTab(TsmPlaceFrame& f,void(*body)(const TsmPlaceFrame*,void*),void* data
     body(&f,data);
     f.canvas=nullptr;
 }
+
+// The game draws its cursor before the mod windows, so they cover it. Draw the same art again.
+// The code at 0x345DB9 uses the texture at world+0xB808 with size 40 and offset 20.
+// World+0xD4C8 is the active tool.
+bool toolActive(){return *reinterpret_cast<void**>(host->exeBase+worldRva+0xd4c8)!=nullptr;}
+bool cursorArea(float& x,float& y,float& size){
+    if(!bindDrawing())return false;
+    auto get=reinterpret_cast<MousePosition>(import(mouseImport));
+    if(!get)return false;
+    __try{
+        const float scale=*reinterpret_cast<float*>(host->exeBase+0x9dc08c);
+        Point3 mouse{};
+        get(host->exeBase+inputRva,&mouse);
+        x=mouse.x;y=mouse.y;size=40*scale;
+        return finite(x,y,size)&&size>0;
+    }__except(EXCEPTION_EXECUTE_HANDLER){return false;}
+}
+struct Cursor {float x,y,size;};
+void cursorBody(void* data){
+    auto& c=*static_cast<Cursor*>(data);
+    auto texture=*reinterpret_cast<void**>(host->exeBase+worldRva+0xb808);
+    if(!texture)return;
+    bindTexture(texture);
+    quad(active.draw,c.x+c.size/2,c.y+c.size/2,c.size,c.size,0,0xffffffffU,0,0,1,1);
+    bindWhite();
+}
+bool drawCursor(float screenHeight,Cursor cursor){return pass(screenHeight,cursorBody,&cursor);}
 
 // Replaced by tests.
 bool(*loaderReady)()=ensureIcons;

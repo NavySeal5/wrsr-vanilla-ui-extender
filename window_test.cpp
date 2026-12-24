@@ -221,6 +221,9 @@ int refreshes,displays,patches,configured=1;
 windowLayer::Desktop pointer{true,true,0,0};
 std::string trace;
 HWND testWindow;
+canvas::Cursor gameCursor{};
+bool gameTool{};
+int cursorDraws{};
 
 // The same steps as the engine: it compares the device state with the last held values.
 void fakeRefresh(void* input,HWND,void*){
@@ -355,6 +358,11 @@ void hookTests(){
     if(FAILED(made)){puts("SKIP hook tests: no WARP device");return;}
     *reinterpret_cast<IDXGISwapChain**>(fakeEngine+swapChainRva)=chain;
 
+    windowLayer::cursorArea=[](float& x,float& y,float& size){x=gameCursor.x;y=gameCursor.y;size=gameCursor.size;return size>0;};
+    windowLayer::toolActive=[]{return gameTool;};
+    windowLayer::drawCursor=[](float height,canvas::Cursor c){
+        assert(height>0&&c.x==gameCursor.x);trace+="cursor ";++cursorDraws;return true;
+    };
     reset();
     auto a=window(modA),b=window(modB);
     assert(registerWindow(&a)&&registerWindow(&b));
@@ -394,15 +402,26 @@ void hookTests(){
         assert(bound==own&&n==1&&v.Width==7&&m==1&&r.bottom==4);bound->Release();
     };
     restored();
+    // The cursor comes after all windows, and only if a window covers a part of it.
+    auto cursorAt=[&](float x,float y,bool tool){
+        gameCursor={x,y,40};gameTool=tool;trace.clear();cursorDraws=0;show();restored();
+        if(cursorDraws)assert(trace=="adraw bdraw cursor ");
+        return cursorDraws==1;
+    };
+    assert(cursorAt(60,60,false)&&cursorAt(60,60,true));
+    assert(cursorAt(120,20,false)&&!cursorAt(120,20,true)); // Only the lower part is covered.
+    assert(!cursorAt(200,20,false)&&!cursorAt(160,160,false));
+    gameCursor={};gameTool=false;
     // No view of the back buffer is held.
     assert(SUCCEEDED(chain->ResizeBuffers(1,640,400,DXGI_FORMAT_UNKNOWN,0)));
     show();assert(modA.width==640);
 
     // Input runs in the display call, before draw.
+    const int drawsBefore=modA.draws;
     mouse(10,10,true);
     assert(!input()[0x300]&&!input()[0x301]);
     mouse(10,10,false);
-    assert(modA.draws==2);
+    assert(modA.draws==drawsBefore); // The input step draws nothing.
     trace.clear();show();
     assert(trace=="a2 a3 bdraw adraw "&&modA.front); // down, up
 
@@ -475,7 +494,7 @@ void hookTests(){
     displays=0;show();
     assert(displays==1&&modB.draws==1&&!registerWindow(&b));
     own->Release();texture->Release();context->Release();device->Release();chain->Release();
-    puts("PASS window hooks: unchanged idle input, D3D state, resize, Escape, keyboard, faults, failure");
+    puts("PASS window hooks: unchanged idle input, D3D state, cursor on top, resize, Escape, keyboard, faults, failure");
 }
 }
 int main(){

@@ -99,6 +99,8 @@ events first and then calls `draw`, from the back window to the front window.
 - The extender restores the render targets, the viewports and the scissor rectangles.
   Your plugin must restore all other Direct3D state. The ImGui backend does this.
 - Create your Direct3D resources again if `device` changes. Do not keep `target`.
+- If a window covers the game cursor, the extender draws the cursor again above all windows.
+  Do not draw your own cursor. In ImGui, keep `io.MouseDrawCursor` at false.
 - If a callback fails, the extender closes and disables that window.
 - These rules apply only to windows that use the extender. A plugin with its own window hooks
   does not take part in the window order.

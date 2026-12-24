@@ -251,8 +251,8 @@ available until exit. A return value of zero indicates rejection.
 The lowest order comes first. The ID determines the order for equal values.
 
 The minimap has two slots. Lines has three. Other locations accept four buttons.
-The first two Economy buttons use the space after the tabs. The next two
-use the title strip. Vehicles, Lines, Overlays and Replacement use the
+Economy buttons follow the last visible game tab. If the row is full, the
+other buttons use the title strip. Vehicles, Lines, Overlays and Replacement use the
 [game's icon rows](SIDEBAR.md#panel-controls). Vehicle modes that show
 only the first six tabs also hide the extra buttons.
 Older plugins that request location 6 or 7 get a return value of zero.
