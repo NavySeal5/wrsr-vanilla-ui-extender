@@ -16,7 +16,7 @@ try {
     # Build the DLL and the test programs at the same time. Each has its own output names.
     $jobs=[ordered]@{'VanillaUIExtender.dll'=@('/LD','/FeVanillaUIExtender.dll','..\plugin.cpp','section_headings.obj')}
     $jobs['test']=@('/Fetest.exe','..\test.cpp')
-    foreach($name in 'place','section','speed','canvas','map','window'){
+    foreach($name in 'place','section','speed','canvas','map'){
         $jobs["${name}_test"]=@("/Fe${name}_test.exe","..\${name}_test.cpp",'section_headings.obj')
     }
     $jobs['section_test']+='section_heading_test.obj'

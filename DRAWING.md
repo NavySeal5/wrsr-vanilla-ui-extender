@@ -1,4 +1,4 @@
-# Drawing, map and windows
+# Drawing and map
 
 These functions are for plugin authors. Use the version 1 service as before.
 Check `structSize` up to the last field that you need, then check the pointer for null.
@@ -65,45 +65,3 @@ if (VUE_HAS(api, TsmVanillaUIExtenderApi, registerMapLayer)) api->registerMapLay
 
 The extender patches the call at `0x4A8FC7` when the first layer registers. It chains to the
 current target if that target is the game function, a loaded module or a relay to one of these.
-
-## Windows (1.18)
-
-Use this for windows that your plugin draws with Direct3D 11, for example with ImGui.
-Link your own ImGui copy. The extender supplies the device, the window order and the input.
-
-1. Call `registerWindow` in `TsmPluginStart`. The limit is 32 windows.
-2. Call `setWindowOpen(id, 1)` to open the window. It moves to the front.
-3. Call `setWindowAreas` in `draw` when the position or the size changes. A window without an
-   area gets no mouse input. Use a second area for an open list.
-4. Call `setWindowKeyboard(id, 1)` while a text field has the focus, and 0 after that.
-
-All callbacks of `TsmWindow` run in the display call of the game. The extender sends the input
-events first and then calls `draw`, from the back window to the front window.
-
-| Event | ImGui call |
-| --- | --- |
-| `VUE_INPUT_MOVE` | `AddMousePosEvent(x, y)` |
-| `VUE_INPUT_LEAVE` | `AddMousePosEvent(-FLT_MAX, -FLT_MAX)` |
-| `VUE_INPUT_DOWN`, `VUE_INPUT_UP` | `AddMouseButtonEvent(button, down)` |
-| `VUE_INPUT_WHEEL` | `AddMouseWheelEvent(0, wheel)` |
-| `VUE_INPUT_KEY_DOWN`, `VUE_INPUT_KEY_UP` | `AddKeyEvent` after conversion of the virtual key |
-| `VUE_INPUT_CHAR` | `AddInputCharacterUTF16(code)` |
-| `VUE_INPUT_CANCEL` | Release all buttons and keys |
-
-- A press goes to the front window below the mouse. The release goes to the same window.
-- Escape closes the front window. Then the extender calls `close`.
-- `isWindowOpen` tells you if a window is open. Use it for a button that opens and closes the window.
-- The extender attaches the display hook when the first window opens. If that fails, the log gives
-  the reason and `isWindowOpen` returns 0.
-- Key events have no modifier state. Use `GetKeyState` for Shift, Ctrl and Alt.
-- The extender restores the render targets, the viewports and the scissor rectangles.
-  Your plugin must restore all other Direct3D state. The ImGui backend does this.
-- Create your Direct3D resources again if `device` changes. Do not keep `target`.
-- If a window covers the game cursor, the extender draws the cursor again above all windows.
-  Do not draw your own cursor. In ImGui, keep `io.MouseDrawCursor` at false.
-- If a callback fails, the extender closes and disables that window.
-- These rules apply only to windows that use the extender. A plugin with its own window hooks
-  does not take part in the window order.
-
-Copy `VanillaUIExtender.ini` to the folder of the DLL if you want to change the setting.
-`[WindowLayer] Enabled=0` disables this function. `registerWindow` then returns 0.

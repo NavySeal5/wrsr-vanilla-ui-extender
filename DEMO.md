@@ -26,8 +26,7 @@ Enable Dynamic Rivers to see the Dam button between 2 and 3.
 
 Open a disposable republic. Look for a teal **A** and a purple **B** in the
 left sidebar. Hover over each icon to see its title. Click **B** and
-close its dialog. Click **A**. It opens the two demo windows (see
-[Windows](#windows)). With an extender older than 1.18, A shows a dialog. Verify that Settings, Population
+close its dialog. Click **A** and close its dialog. Verify that Settings, Population
 statistics and Economy and trade still open. Reload the republic and check
 that each letter appears once.
 
@@ -102,27 +101,6 @@ be below or above the terrain. With an extender older than 1.18 the height is 0.
 4. Select a different building and expand the section. Check that the square moves.
 
 The position stays after you load a different republic, until a demo section draws.
-
-## Windows
-
-Use Extender 1.18 or later. The demo draws two windows with coloured
-rectangles. Windows have no text. The second window has a dark mark: it
-takes the keyboard.
-
-1. Click **A** in the sidebar. Check for two windows that overlap.
-2. Click each window. Check that the front window has a red title and the
-   other window has a grey title.
-3. Move the pointer on a window. The body is blue. Hold a mouse button.
-   The body is yellow. The map does not react to this click.
-   Check that the game cursor stays visible above both windows.
-4. Drag a window by its title. Check that it stops at the screen edge and
-   that clicks on its old position go to the game.
-5. Bring the second window to the front and type. Check for `character`
-   lines in the loader log. Check that the game does not react to these keys.
-6. Hold a button on a window and press Alt+Tab. Return to the game. Check
-   that the window does not move and that no button stays down.
-7. Press Escape two times. Each press closes one window. The game menu does
-   not open. The log has one `closed` line for each window.
 
 ## Construction menu
 

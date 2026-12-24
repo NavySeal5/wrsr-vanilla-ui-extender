@@ -1,7 +1,7 @@
 # Proposals for shared UI services
 
-Status on 2026-12-24: proposals 1, 2 and 3 are in version 1.18.0. They were not tested in the game.
-Proposal 4 is a draft. The code samples show the draft API. See [Drawing, map and windows](DRAWING.md)
+Status on 2026-12-24: proposals 1 and 2 are in version 1.19.0. They were not tested in the game.
+The code samples show the draft API. See [Drawing and map](DRAWING.md)
 and `vanilla_ui_extender_api.h` for the final API.
 
 These proposals come from a review of the source code of the other mods in `D:\dev`.
@@ -12,8 +12,6 @@ See the [implementation plan](IMPLEMENTATION-PLAN.md) for the work order.
 | --- | --- | --- | --- |
 | [1. Drawing tools](#proposal-1-drawing-tools) | Draw controls in sections and tabs | Heat Rework, Modular Framework | Low |
 | [2. Map layer](#proposal-2-map-layer) | Draw marks on the map | Heat Rework, Custom Fields, Earthworks | Medium |
-| [3. Window layer](#proposal-3-window-layer) | Let mod windows share the display and the input | Six mods | High |
-| [4. Game style panels](#proposal-4-game-style-panels) | Let mods open their own panels in the game style | New mods, then simple windows in current mods | Medium to high |
 
 ## Rules for all proposals
 
@@ -162,148 +160,11 @@ int (*registerMapLayer)(const TsmMapLayer*);
 - Water and Modular Framework draw their map marks with ImGui. They stay as they are.
 - This code runs on each frame. Measure its cost.
 
-## Proposal 3: Window layer
-
-### Problem
-
-Six mods show their own ImGui windows:
-
-| Mod | Display | Input |
-| --- | --- | --- |
-| Heat Rework, Modular Framework, Water | Hooks the engine `Display` function | Hooks the game input refresh |
-| Vehicle Production Manager | Hooks `Display` | Hooks the input refresh and the window procedure |
-| Advanced Map Generator | Hooks `Display` | Subclasses the game window |
-| Earthworks | Hooks `Present` | Hooks the game input functions and the window procedure |
-
-No mod knows about the windows of the others. If two windows are open, these faults are possible:
-
-- One press operates two windows that overlap.
-- Escape closes two windows or the wrong window.
-- The last window that the player clicked does not come to the front.
-
-These faults come from the code review. They were not seen in the game.
-
-### Proposal
-
-The extender hooks the display and the input one time. It controls the window order.
-Each mod keeps its own ImGui copy and draws its own window.
-
-```cpp
-typedef struct TsmWindow {
-    unsigned structSize;
-    const char* id;
-    void (*draw)(const TsmWindowFrame*, void*);  // Device, context, target, size and scale
-    void (*input)(const TsmWindowInput*, void*); // Pointer, buttons, wheel, keys and text
-    void (*close)(void*);                        // Escape
-    void* userData;
-} TsmWindow;
-
-int (*registerWindow)(const TsmWindow*);
-void (*setWindowOpen)(const char* id, int open);
-void (*setWindowAreas)(const char* id, const TsmRect* areas, unsigned count);
-```
-
-- Draw the windows from back to front. A click brings a window to the front.
-- Send a press to the front window below the mouse. Send it to the game if there is no window.
-- Send the release to the window that received the press.
-- Send Escape to the front window only.
-- Accept more than one area per window, because an open list can extend past its window.
-- Restore the render targets and viewports of the game after each window.
-
-### Why ImGui stays in the mods
-
-A shared ImGui copy would require the same ImGui version in all mods. One update could break
-all of them. This design shares only simple data.
-
-### Benefits
-
-- Windows from different mods work together.
-- Each converted mod has two or three fewer hooks.
-
-### Limits
-
-- A fault here can block the mouse for the full game. Supply a setting that disables the layer.
-- The code reduction is moderate. The window contents, the styles and the ImGui setup stay in the mods.
-- Advanced Map Generator supports an older game build than the extender. It must keep its own
-  code for that build.
-- Earthworks also edits sites on the map with the mouse. It is the most difficult mod to convert.
-
-### Condition to start
-
-First test two windows together in the game. If the faults do not occur, the ImGui part of this
-proposal is not urgent. Proposal 4 still needs the window order and the input rules.
-
-## Proposal 4: Game style panels
-
-### Problem
-
-A mod can add a section or a tab to an existing game panel. It cannot open its own panel with the
-game style. Mods that need a separate window must use ImGui and copy the style.
-
-### What the code already shows
-
-| Item | Evidence |
-| --- | --- |
-| Panel backgrounds | The game imports stretchable panel functions, for example `DrawFrom9Patch`. Extended Tooltips uses them to draw a second panel in the tooltip style. |
-| Panel art | Earthworks uses the game file `menu/strip.png` for its ImGui panel. |
-| Text, images, mouse and buttons | Proposal 1 supplies them. |
-| Expand control | The extender already calls the function of the game for building sections. |
-| Real game windows | Modular Framework opens an existing reconstruction window through `0x7242F0`. |
-
-Still unknown: the exact art, sizes and colours of the title bar, close button, scroll bar and lists,
-and the texture state that each draw needs.
-
-### Options
-
-| Option | Description | Risk |
-| --- | --- | --- |
-| A | The extender owns the panel. It draws the panel with the draw functions, art and fonts of the game. | Medium to high |
-| B | The extender adds a new type to the window system of the game. | Very high |
-
-Use option A. Do not use option B. The game windows contain links to buildings and vehicles, and many
-functions read them. A wrong field could cause a crash or have an effect on a save.
-
-### Proposal
-
-```cpp
-typedef struct TsmPanel {
-    unsigned structSize;
-    const char* id;
-    const wchar_t* title;
-    float width, height;                          // Before UI scale
-    float (*draw)(const TsmPanelFrame*, void*);   // Return the content height
-    void (*closed)(void*);
-    void* userData;
-} TsmPanel;
-
-int (*registerPanel)(const TsmPanel*);
-void (*setPanelOpen)(const char* id, int open);
-```
-
-- The extender draws the background, title and close button. It handles drag, scroll and Escape.
-- The mod draws the contents with the canvas from proposal 1.
-- Version 1 has text, images, buttons, check boxes, expandable sections and scroll.
-- Text fields, lists and tables can follow later.
-- Mods can still use ImGui. Use it for complex windows, for example the production manager.
-
-### Dependencies
-
-- Proposal 1 supplies the canvas.
-- Proposal 2 supplies the position in the frame after the game interface.
-- Proposal 3 supplies the window order and the input rules. The game handles its own clicks before
-  the panel draws. Without these rules, a click on the panel can also operate a game window below it.
-
-### Limits
-
-- The game draws first, then these panels, then the ImGui windows. An ImGui window is thus always
-  above a game style panel. The input order must agree with this.
-- The panels are not game windows. The game does not save them or include them in its window order.
-- A game update can move the art or the functions. If a check fails, `registerPanel` returns 0.
-  The mod must then use a different window or disable the feature.
-
 ## Not included
 
 - **Menu buttons:** Vehicle Production Manager and Earthworks can use `registerSidebarAction` now.
   This is separate work in those repositories.
 - **Game tooltips:** only Extended Tooltips extends the building and vehicle tooltips.
 - **Settings screen for new maps:** only Advanced Map Generator uses it.
+- **Shared windows and game style panels:** removed by decision of the user on 2026-12-24.
+  An entry point button is sufficient. Each mod opens its own UI.

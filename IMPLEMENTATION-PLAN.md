@@ -1,10 +1,8 @@
 # Implementation plan for shared UI services
 
-Status on 2026-12-24: the extender code for proposals 1, 2 and 3 exists as version 1.18.0, with local
+Status on 2026-12-24: the extender code for proposals 1 and 2 exists as version 1.19.0, with local
 tests and a demo. The in-game checks are open. No other mod is converted.
 
-The user approved proposals 1 to 3 together. The extender part of stage 8 was thus done with stage 6,
-before the test in stage 5. The demo windows use Direct3D and not the canvas.
 This plan implements the [proposals](PROPOSALS.md).
 
 ## Order
@@ -16,13 +14,8 @@ This plan implements the [proposals](PROPOSALS.md).
 | [2](#stage-2-convert-the-section-and-tab-code) | Modular Framework and Heat Rework use the drawing tools | 1 | 1.16.0 |
 | [3](#stage-3-map-layer) | Map layer in the extender and the demo | 1 | 1.17.0 |
 | [4](#stage-4-convert-the-map-code) | Heat Rework, Custom Fields and Earthworks use the map layer | 3 | 1.17.0 |
-| [5](#stage-5-test-windows-together) | Decision on the ImGui part of the window layer | 0 | None |
-| [6](#stage-6-window-core) | Window order and input rules | 3 | 1.18.0 |
-| [7](#stage-7-game-style-panels) | Game style panels in the extender and the demo | 6 and a short study | 1.19.0 |
-| [8](#stage-8-imgui-windows) | ImGui windows use the window core | 5 and 6, if approved | 1.20.0 |
 
-Stages 2 and 3 can run in parallel. Stage 5 can run at any time after stage 0.
-Stages 7 and 8 do not depend on each other. Start stages 6 to 8 only after the user approves them.
+Stages 2 and 3 can run in parallel.
 Finish the in-game check of each stage before a stage that depends on it starts.
 
 ## Rules for each stage
@@ -122,78 +115,12 @@ Convert the mods in this order. Finish one mod before the next one.
 2. **Custom Fields:** use the "above" phase. Keep the placement hook at `0x3313C8`, the brush and the draft logic.
    This makes the extender a requirement for drawing fields. Tell the user before this step.
 3. **Earthworks:** use the "below" phase for the wireframe. Its hook at `0x3367F0` also starts the record
-   of native UI areas that blocks clicks. That part must stay until stage 8 or a separate solution.
+   of native UI areas that blocks clicks. That part must stay until a separate solution exists.
 
 **In-game check:** use all three mods together. Draw a field above visible pipe lines and an
 Earthworks site. Save, load and change the republic.
 
 **Complete when:** all three mods draw in the specified order in both load orders.
-
-## Stage 5: Test windows together
-
-1. Open a Heat Rework window and a Modular Framework window at the same time.
-2. Move them so that they overlap. Click the area that they share.
-3. Press Escape one time. Record which windows close.
-4. Use the mouse wheel, and release a drag outside the window.
-5. Do the same with Vehicle Production Manager and one of the first two mods.
-
-| Result | Decision |
-| --- | --- |
-| No faults | Do not do stage 8. Stages 6 and 7 are still possible. |
-| Faults that a small change in one mod can correct | Correct that mod. |
-| Faults between several mods | Ask the user to approve stages 6 and 8. |
-
-## Stage 6: Window core
-
-1. Move the ownership rules from `window_input.hpp` in Heat Rework into the extender. Extend them from
-   one window to an ordered list. Keep this code free of game calls, so that local tests can cover it.
-2. Add the input hook. Use the checks in `gui.cpp` in Heat Rework.
-3. Find which threads call the display and input hooks. Protect the shared data accordingly.
-4. Add a setting to `VanillaUIExtender.ini` that disables the layer. If a fault occurs, release all input to the game.
-5. Add two simple demo windows that can overlap. Draw them with the canvas after the game interface.
-
-**Local tests:** add `window_test.cpp`. Test overlap, drag, release outside, Escape, a window that closes during
-a press, focus loss and a callback that fails.
-
-**In-game check:** do the stage 5 test with the demo windows. Also change the resolution and minimize the game.
-Put a demo window above a game window, and check that a click does not reach the game window.
-
-**Complete when:** each press and each Escape reaches only one window, and the game input works after all windows close.
-
-## Stage 7: Game style panels
-
-1. Do a short study first. Find the art, sizes, colours and texture state for the panel background, title bar,
-   close button, check box and scroll bar. Record the addresses and the evidence in a new document.
-2. Stop and report to the user if the study cannot confirm the background, title bar and close button.
-   Do not guess a binding.
-3. Add `TsmPanel`, `TsmPanelFrame`, `registerPanel` and `setPanelOpen`. Use the window core from stage 6.
-4. Build the panel in small steps: background and title, close and drag, scroll, then controls.
-5. Clip the contents to the panel. Restore the clip area of the game after each panel.
-6. Add a demo panel that opens from the left sidebar.
-7. Move one simple window from a current mod. Select it with the user after the demo works.
-
-**Local tests:** add `panel_test.cpp`. Test the size limits, scroll, drag to the screen edge, a content callback
-that fails, an unavailable binding and the restored clip area.
-
-**In-game check:** compare the demo panel with a game window at 80% and 100% UI scale. Scroll, drag and close it.
-Change the republic while it is open.
-
-**Complete when:** the demo panel has the game style, and a missing binding disables only this function.
-
-## Stage 8: ImGui windows
-
-Do this stage only if stage 5 shows faults between several mods.
-
-1. Add the display hook, `TsmWindow` and the related functions from proposal 3.
-2. Keep ImGui windows above the game style panels, for drawing and for input.
-3. Add keyboard and text input. Vehicle Production Manager needs it for its text fields.
-4. Convert Modular Framework, then Heat Rework, then Vehicle Production Manager.
-5. Make separate decisions for Water, Earthworks and Advanced Map Generator.
-
-**In-game check:** repeat the stage 5 test with the converted mods. Type in a text field, and check that the
-game does not react to the keys.
-
-**Complete when:** the converted mods have no display or input hooks of their own, and the stage 5 faults do not occur.
 
 ## Risks
 
@@ -204,8 +131,6 @@ game does not react to the keys.
 | Drawing changes the state of the game panel | Save and restore the state in each function. Test after a fault. |
 | Two mods patch the same call during the conversion | Keep the chain code. Test both load orders. |
 | Many map lines reduce the frame rate | Use one call for many lines. Measure in stage 3. |
-| A window fault blocks the mouse | Supply the setting and release the input after a fault. |
-| The panel style binding is incomplete | Do the study before the API. Stop if the main parts are not confirmed. |
 
 ## Open questions
 

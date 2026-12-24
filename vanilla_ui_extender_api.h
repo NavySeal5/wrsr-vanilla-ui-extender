@@ -151,44 +151,6 @@ typedef struct TsmMapLayer {
     void (*draw)(const TsmMapFrame*,void*);
     void* userData;
 } TsmMapLayer;
-// Since 1.18. Windows that a mod draws with Direct3D 11, for example with its own ImGui copy.
-// The extender owns the window order and the input. All callbacks run in the display call.
-typedef struct TsmRect { float left,top,right,bottom; } TsmRect; // Back buffer pixels.
-typedef struct TsmWindowFrame {
-    unsigned structSize;
-    void* device;     // ID3D11Device. Create resources again if it changes.
-    void* context;    // Immediate ID3D11DeviceContext. The extender restores targets and viewports.
-    void* target;     // ID3D11RenderTargetView of the back buffer. It is bound before draw.
-    void* nativeWindow; // HWND
-    float width,height,scale; // Back buffer pixels and UI scale.
-    int front;        // 1 for the front window.
-} TsmWindowFrame;
-enum VueInputType {
-    VUE_INPUT_MOVE,   // x, y
-    VUE_INPUT_LEAVE,  // The pointer is not over this window.
-    VUE_INPUT_DOWN,   // button, x, y
-    VUE_INPUT_UP,     // button, x, y. Also after a release outside the window.
-    VUE_INPUT_WHEEL,  // wheel in notches
-    VUE_INPUT_KEY_DOWN, VUE_INPUT_KEY_UP, // code is a Windows virtual key.
-    VUE_INPUT_CHAR,   // code is a UTF-16 unit.
-    VUE_INPUT_CANCEL  // Focus loss or close. Release all buttons and keys.
-};
-typedef struct TsmWindowInput {
-    unsigned structSize;
-    int type;   // VueInputType
-    float x,y;
-    int button; // 0 left, 1 right, 2 middle
-    float wheel;
-    unsigned code;
-} TsmWindowInput;
-typedef struct TsmWindow {
-    unsigned structSize;
-    const char* id;
-    void (*draw)(const TsmWindowFrame*,void*);
-    void (*input)(const TsmWindowInput*,void*);
-    void (*close)(void*); // Escape. The extender closes the window first.
-    void* userData;
-} TsmWindow;
 typedef struct TsmVanillaUIExtenderApi {
     unsigned structSize;
     int (*registerItem)(const TsmVanillaUIExtenderItem*);
@@ -228,12 +190,4 @@ typedef struct TsmVanillaUIExtenderApi {
     int (*registerTexture)(const char* path);
     // Since 1.17. Call it during startup.
     int (*registerMapLayer)(const TsmMapLayer*);
-    // Since 1.18. Register during startup. The other functions can run at any time on any thread.
-    int (*registerWindow)(const TsmWindow*);
-    void (*setWindowOpen)(const char* id,int open); // Opening also brings the window to the front.
-    // Up to eight areas, for example a window and its open list. Replaces the previous areas.
-    void (*setWindowAreas)(const char* id,const TsmRect* areas,unsigned count);
-    // Send keys and text to this window while it is in front. Hides them from the game.
-    void (*setWindowKeyboard)(const char* id,int wanted);
-    int (*isWindowOpen)(const char* id); // 0 also after a fault or for an unknown ID.
 } TsmVanillaUIExtenderApi;

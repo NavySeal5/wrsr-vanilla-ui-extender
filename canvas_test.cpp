@@ -289,31 +289,6 @@ void testMissing(){
     down=false;
     puts("PASS missing bindings and textures");
 }
-void testCursor(){
-    reset();
-    *reinterpret_cast<float*>(image+0x9dc08c)=1.5f;
-    pointerAt={100,200,0};
-    canvas::Cursor c{};
-    assert(canvas::cursorArea(c.x,c.y,c.size)&&c.x==100&&c.y==200&&c.size==60);
-    auto& art=*reinterpret_cast<void**>(image+worldRva+0xb808);
-    assert(!canvas::toolActive());
-    *reinterpret_cast<void**>(image+worldRva+0xd4c8)=image;
-    assert(canvas::toolActive());
-    *reinterpret_cast<void**>(image+worldRva+0xd4c8)=nullptr;
-    begins=ends=0;
-    assert(canvas::drawCursor(1000,c)&&!draws&&begins==1&&ends==1); // No art yet.
-    art=&buttonArt;
-    // The panel position is the centre, so the tip of the arrow is at the pointer.
-    assert(canvas::drawCursor(1000,c)&&draws==1&&records[0].texture==&buttonArt);
-    assert(close(records[0].geometry.position.x,130)&&close(records[0].geometry.position.y,230)&&
-           close(records[0].geometry.w,60)&&close(records[0].geometry.h,60)&&records[0].tint[3]==1);
-    assert(restored());
-    art=nullptr;
-    canvas::mouseImport.slot=nullptr;
-    assert(!canvas::cursorArea(c.x,c.y,c.size));
-    connect();
-    puts("PASS cursor position, size, art and missing art");
-}
 void testPass(){
     reset();
     setFloat(0x6730,100);setFloat(0x6734,100);setFloat(0x673c,2);
@@ -510,7 +485,6 @@ int main(){
     testInput();
     testButton();
     testMissing();
-    testCursor();
     testPass();
     testTextures();
     testFrames();

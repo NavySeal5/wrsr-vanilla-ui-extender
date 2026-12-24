@@ -1,5 +1,4 @@
 #include <windows.h>
-#include <d3d11_1.h>
 #include <cstddef>
 #include <cstring>
 #include <cwchar>
@@ -125,92 +124,6 @@ void drawLabel(const TsmMapFrame* f,void*){
        !f->toScreen(f,position.x,position.y,position.z,&x,&y))return;
     f->print(f->manager,f->font,x,y,0xffffffffU,L"%ls",L"Demo map layer");
 }
-// Windows, since 1.18. draw, input and close all run in the display call.
-const TsmVanillaUIExtenderApi* service;
-bool windowsReady{};
-constexpr float windowWidth=260,windowHeight=160,titleHeight=30;
-struct DemoWindow {
-    const char* id;
-    float x,y;
-    bool keyboard;
-    float scale=1,maxX=100000,maxY=100000,grabX=0,grabY=0;
-    unsigned buttons=0;
-    bool hover=false,dragging=false;
-} demoWindows[]={{"vue_demo.window_one",200,160,false},{"vue_demo.window_two",340,240,true}};
-void publishArea(const DemoWindow& w){
-    const TsmRect area{w.x,w.y,w.x+windowWidth*w.scale,w.y+windowHeight*w.scale};
-    service->setWindowAreas(w.id,&area,1);
-}
-void release(DemoWindow& w){w.buttons=0;w.hover=w.dragging=false;}
-void fill(ID3D11DeviceContext1* context,ID3D11View* target,const TsmWindowFrame& f,
-          float x,float y,float width,float height,const float (&color)[4]){
-    D3D11_RECT r{LONG(x),LONG(y),LONG(x+width),LONG(y+height)};
-    if(r.left<0)r.left=0;
-    if(r.top<0)r.top=0;
-    if(r.right>LONG(f.width))r.right=LONG(f.width);
-    if(r.bottom>LONG(f.height))r.bottom=LONG(f.height);
-    if(r.right>r.left&&r.bottom>r.top)context->ClearView(target,color,&r,1);
-}
-void drawWindow(const TsmWindowFrame* f,void* data){
-    auto& w=*static_cast<DemoWindow*>(data);
-    if(f->structSize<offsetof(TsmWindowFrame,front)+sizeof(f->front))return;
-    w.maxX=f->width-titleHeight*f->scale;
-    w.maxY=f->height-titleHeight*f->scale;
-    if(w.scale!=f->scale){w.scale=f->scale;publishArea(w);}
-    ID3D11DeviceContext1* context{};
-    if(FAILED(static_cast<ID3D11DeviceContext*>(f->context)->QueryInterface(__uuidof(ID3D11DeviceContext1),
-                                                                            reinterpret_cast<void**>(&context)))){
-        static bool logged{};
-        if(!logged){logged=true;host->log("Vanilla UI Extender Demo windows need Direct3D 11.1");}
-        return;
-    }
-    auto target=static_cast<ID3D11RenderTargetView*>(f->target);
-    constexpr float border[4]{.05f,.05f,.05f,1},frontTitle[4]{.6f,.22f,.13f,1},backTitle[4]{.35f,.35f,.35f,1},
-        idle[4]{.9f,.85f,.75f,1},hovered[4]{.55f,.8f,.95f,1},held[4]{.95f,.75f,.15f,1};
-    const float s=w.scale,width=windowWidth*s,height=windowHeight*s;
-    fill(context,target,*f,w.x,w.y,width,height,border);
-    fill(context,target,*f,w.x+2*s,w.y+2*s,width-4*s,titleHeight*s-2*s,f->front?frontTitle:backTitle);
-    fill(context,target,*f,w.x+2*s,w.y+titleHeight*s,width-4*s,height-titleHeight*s-2*s,
-         w.buttons?held:w.hover?hovered:idle);
-    // A dark mark shows which window takes the keyboard.
-    if(w.keyboard)fill(context,target,*f,w.x+12*s,w.y+height-24*s,40*s,12*s,border);
-    context->Release();
-}
-void windowInput(const TsmWindowInput* in,void* data){
-    auto& w=*static_cast<DemoWindow*>(data);
-    if(in->structSize<offsetof(TsmWindowInput,code)+sizeof(in->code))return;
-    switch(in->type){
-    case VUE_INPUT_MOVE:
-        w.hover=true;
-        if(w.dragging){
-            // Keep a part of the title on the screen.
-            const float x=in->x-w.grabX,y=in->y-w.grabY;
-            w.x=x<0?0:x>w.maxX?w.maxX:x;
-            w.y=y<0?0:y>w.maxY?w.maxY:y;
-            publishArea(w);
-        }
-        break;
-    case VUE_INPUT_LEAVE:w.hover=false;break;
-    case VUE_INPUT_DOWN:
-        w.buttons|=1u<<in->button;
-        if(!in->button&&in->y<w.y+titleHeight*w.scale){
-            w.dragging=true;
-            w.grabX=in->x-w.x;w.grabY=in->y-w.y;
-        }
-        break;
-    case VUE_INPUT_UP:
-        w.buttons&=~(1u<<in->button);
-        if(!in->button)w.dragging=false;
-        break;
-    case VUE_INPUT_CHAR:host->log("Vanilla UI Extender Demo %s character %u",w.id,in->code);break;
-    case VUE_INPUT_CANCEL:release(w);break;
-    }
-}
-void closeWindow(void* data){
-    auto& w=*static_cast<DemoWindow*>(data);
-    release(w);
-    host->log("Vanilla UI Extender Demo closed %s",w.id);
-}
 float buildingDetails(const TsmBuildingFrame* f,void*){
     remember(f);
     SectionText text{f};
@@ -285,14 +198,7 @@ void clicked(void* context){
         host->log("Vanilla UI Extender Demo cannot show the button description");
     }
 }
-// Sidebar action A opens the two windows. Without them it shows its description.
-void openWindows(void* context){
-    if(!windowsReady){clicked(context);return;}
-    host->log("Vanilla UI Extender Demo clicked %s",static_cast<Example*>(context)->id);
-    for(auto& w:demoWindows)service->setWindowOpen(w.id,1);
-}
 void registerShared(const TsmVanillaUIExtenderApi* api){
-    service=api;
     // The field is read only after the size check.
     if(api->structSize>=offsetof(TsmVanillaUIExtenderApi,registerTexture)+sizeof(api->registerTexture)&&
        api->registerTexture){
@@ -308,21 +214,6 @@ void registerShared(const TsmVanillaUIExtenderApi* api){
         for(const auto& layer:layers)
             if(!api->registerMapLayer(&layer))host->log("Vanilla UI Extender Demo rejected map layer %s",layer.id);
     }else host->log("Vanilla UI Extender Demo needs version 1.17 for map layers.");
-    windowsReady=false;
-    if(api->structSize>=offsetof(TsmVanillaUIExtenderApi,setWindowKeyboard)+sizeof(api->setWindowKeyboard)&&
-       api->registerWindow&&api->setWindowOpen&&api->setWindowAreas&&api->setWindowKeyboard){
-        windowsReady=true;
-        for(auto& w:demoWindows){
-            const TsmWindow window{sizeof(window),w.id,drawWindow,windowInput,closeWindow,&w};
-            if(!api->registerWindow(&window)){
-                host->log("Vanilla UI Extender Demo rejected window %s",w.id);
-                windowsReady=false;
-                continue;
-            }
-            publishArea(w);
-            if(w.keyboard)api->setWindowKeyboard(w.id,1);
-        }
-    }else host->log("Vanilla UI Extender Demo needs version 1.18 for windows.");
 }
 }
 extern "C" __declspec(dllexport) unsigned TsmPluginApiVersion(){return TSM_API_VERSION;}
@@ -331,7 +222,7 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->log||!h->consume)return 1;
     host=h;
     info->name="Vanilla UI Extender Demo";
-    info->version="1.18.0";
+    info->version="1.19.0";
     return 0;
 }
 extern "C" __declspec(dllexport) int TsmPluginStart(){
@@ -410,8 +301,7 @@ extern "C" __declspec(dllexport) int TsmPluginStart(){
         if(!api->registerPlaceAction(i,&action))host->log("Vanilla UI Extender Demo rejected %s",e.id);
     }
     for(auto& e:sidebarExamples){
-        TsmSidebarAction action{sizeof(action),e.id,e.title,e.order,
-                                !strcmp(e.id,"vue_demo_a")?openWindows:clicked,&e};
+        TsmSidebarAction action{sizeof(action),e.id,e.title,e.order,clicked,&e};
         if(!api->registerSidebarAction(&action))host->log("Vanilla UI Extender Demo rejected sidebar action %s",e.id);
     }
     for(auto& e:examples){
