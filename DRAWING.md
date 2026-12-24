@@ -36,7 +36,9 @@ float drawReport(const TsmBuildingFrame* f, void*) {
 - Use the `print` function of the frame for text.
 
 Call `registerTexture` in `TsmPluginStart`. Supply a PNG path relative to `media_soviet`,
-with forward slashes and less than 512 bytes. The result is a handle for `image`, or 0.
+with forward slashes and less than 128 bytes. Put your own file in
+`<item>/media_soviet` in the `workshop_wip` folder of your mod, or give the path of a game
+icon. See [Icons for mods](README.md#icons-for-mods). The result is a handle for `image`, or 0.
 The limit is 64 textures for all plugins. The same path gives the same handle.
 
 ## Map layers (1.17)

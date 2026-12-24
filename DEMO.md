@@ -17,18 +17,21 @@ Return to the main menu after you load a republic. Check for duplicate entries.
 Run ./build_demo.ps1 with the same -Sdk and -VS options as build.ps1.
 This builds and tests the demo separately from the service.
 
-Close the game. Install VanillaUIExtender.dll. Copy build/VanillaUIExtenderDemo.dll to
-tesmioloader/plugins and the seventeen build/gui/vue_demo_*.png files to
-media_soviet/gui. Copy build/editor/bottomtab_vue_demo.png and all nine
-build/editor/maintab_vue_demo_*.png files to media_soviet/editor.
+Close the game. Install VanillaUIExtender.dll (1.21.0 or later). Run ./stage.ps1 -Demo.
+It copies the demo DLL and its icons to `media_soviet/workshop_wip/9100000042`. The
+extender finds the icons there. The loader does not load plugins from `workshop_wip`,
+so also copy build/VanillaUIExtenderDemo.dll to tesmioloader/plugins.
 Enable both DLLs and restart. No Workshop download is necessary.
+The demo puts no file into the folders of the game. Earlier demo instructions did.
+You can remove those `vue_demo` PNG files from `media_soviet/gui` and
+`media_soviet/editor`.
 Enable Dynamic Rivers to see the Dam button between 2 and 3.
 
-Open a disposable republic. Look for a teal **A** and a purple **B** in the
-left sidebar. Hover over each icon to see its title. Click **B** and
+Open a disposable republic. Look for a teal **A** and the icon of the game for
+lines (button B, selected with `useIcon`) in the left sidebar. Hover over each icon to see its title. Click **B** and
 close its dialog. Click **A** and close its dialog. Verify that Settings, Population
 statistics and Economy and trade still open. Reload the republic and check
-that each letter appears once.
+that each button appears once.
 
 Check the [six extra buttons](README.md#extra-buttons). Open each panel in turn.
 Select E, V, L, O and R in their respective panels.
@@ -43,6 +46,18 @@ each panel again. Check the last game tab and the small tool next to R.
 Check that both toolbars above the minimap show only game controls.
 Repeat the checks at a different UI scale. Check that a click does not
 start construction or change a map filter.
+
+## Icons of mods (1.21)
+
+Use Extender and Demo 1.21.0. This test was not done in the game yet.
+
+1. Do the installation above. Check that no `vue_demo` PNG file is in
+   `media_soviet/gui` or `media_soviet/editor` of the game.
+2. Start the game and load a republic. Check that all demo icons show.
+3. Check that button B in the left sidebar shows the icon of the game for lines.
+4. In tesmioloader.log, check for `Vanilla UI Extender icon` lines with the path
+   in `workshop_wip`, and for no `cannot load` line.
+5. Load a second republic. Check the icons again.
 
 ## Problem reports
 
@@ -159,5 +174,5 @@ It registers the buttons in reverse order to demonstrate how Vanilla UI Extender
 
 Disable Vanilla UI Extender Demo and restart to remove the test buttons. Keep Vanilla UI Extender enabled
 for Dynamic Rivers. To uninstall the demo, close the game and remove VanillaUIExtenderDemo.dll
-and its seventeen numbered PNG files, category icon and eight action icons.
-Replace the same twenty-nine files to update the demo.
+from tesmioloader/plugins and the folder `media_soviet/workshop_wip/9100000042`.
+To update the demo, run build_demo.ps1 and stage.ps1 -Demo, then copy the DLL again.

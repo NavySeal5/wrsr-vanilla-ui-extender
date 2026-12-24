@@ -1,6 +1,8 @@
 # Construction menu in Steam build 26953348
 
 Use the exact category key and the numeric title ID. Some sections require DLC or the editor.
+A new category needs an icon. Supply it in the `workshop_wip` folder of your mod or
+select it with `useIcon`. See [Icons for mods](README.md#icons-for-mods).
 
 | Key | English category | Section IDs and names |
 | --- | --- | --- |

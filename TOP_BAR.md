@@ -19,8 +19,10 @@ The alternate display with the native fourth speed button keeps its original
 layout. It does not show the two custom buttons.
 
 For custom icons, set the optional `icon` field on `TsmSpeedButton`. The icon path is relative to
-`media_soviet`, for example `editor/speed_fast.png`. PNGs are loaded during
-registration and drawn at 20 UI units in the speed button. The multiplier text
+`media_soviet`, for example `editor/speed_fast.png` (an icon of the game). For your
+own icon, supply `<item>/media_soviet/editor/<name>.png` in the `workshop_wip` folder of
+your mod. See [Icons for mods](README.md#icons-for-mods) for the search order. PNGs are
+loaded with the game interface textures and drawn at 20 UI units in the speed button. The multiplier text
 remains visible as a fallback and identifier.
 
 ## Layout for game 1.2.0.9

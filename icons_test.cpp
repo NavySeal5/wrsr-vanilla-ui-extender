@@ -1,0 +1,315 @@
+// Tests of icons.inl with a temporary folder tree. The tests work in release builds too.
+#include <cstdio>
+#include <cstdlib>
+#include <cstdarg>
+#include <string>
+#include "plugin.cpp"
+
+#define CHECK(x) do{if(!(x)){std::printf("FAIL icons_test.cpp:%d %s\n",__LINE__,#x);std::exit(1);}}while(0)
+
+namespace {
+std::string logged;
+void logLine(const char* format,...){
+    char text[2048];
+    va_list args;va_start(args,format);vsnprintf(text,sizeof text,format,args);va_end(args);
+    logged+=text;logged+='\n';
+}
+bool said(const char* text){return logged.find(text)!=std::string::npos;}
+std::wstring root,game,items,wip;
+std::wstring fakeGame(){return game;}
+
+void folders(const std::wstring& path){
+    for(size_t i=root.size();i<=path.size();++i)
+        if(i==path.size()||path[i]==L'\\')CreateDirectoryW(path.substr(0,i).c_str(),nullptr);
+}
+void write(const std::wstring& path,const char* text="x"){
+    folders(path.substr(0,path.find_last_of(L'\\')));
+    const HANDLE file=CreateFileW(path.c_str(),GENERIC_WRITE,0,nullptr,CREATE_ALWAYS,0,nullptr);
+    CHECK(file!=INVALID_HANDLE_VALUE);
+    DWORD written;
+    WriteFile(file,text,DWORD(strlen(text)),&written,nullptr);
+    CloseHandle(file);
+}
+void remove(const std::wstring& path){
+    WIN32_FIND_DATAW data;
+    const HANDLE search=FindFirstFileW((path+L"\\*").c_str(),&data);
+    if(search!=INVALID_HANDLE_VALUE){
+        do{
+            if(!wcscmp(data.cFileName,L".")||!wcscmp(data.cFileName,L".."))continue;
+            const auto child=path+L'\\'+data.cFileName;
+            if(data.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)remove(child);
+            else DeleteFileW(child.c_str());
+        }while(FindNextFileW(search,&data));
+        FindClose(search);
+    }
+    RemoveDirectoryW(path.c_str());
+}
+std::wstring subscribedFile(const wchar_t* item,const wchar_t* name){
+    return items+L'\\'+item+L"\\media_soviet\\editor\\"+name;
+}
+std::wstring wipFile(const wchar_t* item,const wchar_t* name){
+    return wip+L'\\'+item+L"\\media_soviet\\editor\\"+name;
+}
+std::wstring gameFile(const wchar_t* name){return game+L"\\media_soviet\\editor\\"+name;}
+
+// The texture load function of the engine.
+struct Call {void* texture;std::string path,prefix;int width,height;unsigned levels;int format;} call;
+int calls,result;
+std::string prefix="media_soviet/",prefixes;
+const char* fakePrefix(){return prefix.c_str();}
+void fakeSetPrefix(const char* text){prefix=text;prefixes+='['+prefix+']';}
+int fakeLoad(void* texture,const char* path,int width,int height,unsigned levels,int format){
+    ++calls;
+    call={texture,path,prefix,width,height,levels,format};
+    return result;
+}
+int otherLoad(void*,const char*,int,int,unsigned,int){return 7;}
+void** page;
+void* expectedTarget;
+void** fakeSlot(void*& expected){expected=expectedTarget;return page;}
+DWORD protection(){
+    MEMORY_BASIC_INFORMATION m{};
+    VirtualQuery(page,&m,sizeof m);
+    return m.Protect;
+}
+void setSlot(void* target){
+    DWORD old;
+    CHECK(VirtualProtect(page,8,PAGE_READWRITE,&old));
+    *page=target;
+    CHECK(VirtualProtect(page,8,PAGE_READONLY,&old));
+}
+void reset(){
+    icons::count=0;icons::idCount=0;icons::hookState=0;
+    icons::scanned=false;icons::subscribed.clear();icons::unpublished.clear();
+    icons::getPrefix=fakePrefix;icons::setPrefix=fakeSetPrefix;
+    prefix="media_soviet/";prefixes.clear();logged.clear();
+    calls=0;result=0;
+    expectedTarget=reinterpret_cast<void*>(fakeLoad);
+    setSlot(expectedTarget);
+}
+void* hooked(){return *page;}
+int load(const char* name){
+    static int texture;
+    return reinterpret_cast<icons::Load>(*page)(&texture,name,3,4,5,6);
+}
+// The file that the game opens for a path, from the folder of the game.
+bool opens(const std::string& path,const std::wstring& file){
+    const auto full=icons::absolute(game+L"\\media_soviet\\"+icons::widen(path.c_str()));
+    return !_wcsicmp(full.c_str(),file.c_str());
+}
+
+void testOrder(){
+    reset();
+    write(subscribedFile(L"20",L"a.png"));
+    write(wipFile(L"9100000001",L"a.png"));
+    write(gameFile(L"a.png"));
+    write(wipFile(L"9100000001",L"b.png"));
+    write(gameFile(L"b.png"));
+    write(gameFile(L"c.png"));
+    icons::Found found;
+    CHECK(icons::locate("editor/a.png",found)&&!found.native&&found.file==subscribedFile(L"20",L"a.png"));
+    CHECK(said("two mods have editor/a.png")); // A different item in workshop_wip.
+    CHECK(icons::locate("editor/b.png",found)&&!found.native&&found.file==wipFile(L"9100000001",L"b.png"));
+    CHECK(icons::locate("editor/c.png",found)&&found.native&&found.file==gameFile(L"c.png"));
+    logged.clear();
+    CHECK(!icons::locate("editor/none.png",found));
+    CHECK(said("missing icon editor/none.png")&&said("784150")&&said("workshop_wip")&&said("(1 items)"));
+    puts("PASS search order workshop, workshop_wip, game, and the missing file report");
+
+    reset();
+    write(subscribedFile(L"9",L"d.png"));
+    write(subscribedFile(L"10",L"d.png"));
+    write(subscribedFile(L"abc",L"d.png"));
+    CHECK(icons::locate("editor/d.png",found)&&found.file==subscribedFile(L"9",L"d.png"));
+    CHECK(said("two mods have editor/d.png")&&said("\\10\\")&&said("\\abc\\"));
+    write(wipFile(L"20",L"e.png"));
+    write(subscribedFile(L"20",L"e.png"));
+    icons::scanned=false;logged.clear();
+    CHECK(icons::locate("editor/e.png",found)&&found.file==subscribedFile(L"20",L"e.png"));
+    CHECK(!said("two mods")); // The same item, for example of its author.
+    puts("PASS numeric item order and duplicate warnings");
+}
+void testRedirect(){
+    reset();
+    CHECK(icons::resolve("editor/c.png","editor/c.png")==icons::Ready);
+    CHECK(icons::resolve("editor/none.png","editor/none.png")==icons::Missing);
+    CHECK(!icons::hookState&&!icons::count&&hooked()==reinterpret_cast<void*>(fakeLoad));
+    CHECK(icons::resolve("editor/a.png","editor/a.png")==icons::Ready);
+    CHECK(icons::hookState==1&&icons::count==1&&hooked()!=reinterpret_cast<void*>(fakeLoad));
+    CHECK(protection()==PAGE_READONLY&&!said("chains to"));
+    const void* detour=hooked();
+    CHECK(icons::resolve("editor/b.png","editor/b.png")==icons::Ready&&hooked()==detour);
+
+    result=42;
+    CHECK(load("editor/a.png")==42&&calls==1&&call.width==3&&call.height==4&&call.levels==5&&call.format==6);
+    CHECK(call.path.rfind("../",0)==0&&call.prefix=="media_soviet/"&&prefixes.empty());
+    CHECK(opens(call.path,subscribedFile(L"20",L"a.png")));
+    CHECK(said("cannot load")&&said("(result 42)"));
+    result=0;
+    CHECK(load("editor/b.png")==0&&opens(call.path,wipFile(L"9100000001",L"b.png")));
+    for(const char* other:{"editor/c.png","editor/A.png","editor\\a.png"}){
+        CHECK(load(other)==0&&call.path==other);
+    }
+    CHECK(!reinterpret_cast<icons::Load>(*page)(nullptr,"x",0,0,0,0)&&!call.texture&&call.path=="x");
+    puts("PASS one hook, only registered names, other arguments, return value and restored protection");
+
+    // A folder on a different drive has no relative path.
+    prefix="Q:/other/";prefixes.clear();result=9;
+    CHECK(load("editor/a.png")==9);
+    std::string expected;
+    CHECK(icons::narrow(subscribedFile(L"20",L"a.png"),expected));
+    CHECK(call.path==expected&&call.prefix.empty()&&prefix=="Q:/other/"&&prefixes=="[][Q:/other/]");
+    CHECK(icons::fromFolder(L"C:\\a\\b\\",L"c:\\A\\x\\y.png")==L"../x/y.png");
+    CHECK(icons::fromFolder(L"C:\\a",L"D:\\a\\y.png").empty());
+    puts("PASS full path with an empty prefix for a different drive");
+}
+void testChain(){
+    reset();
+    setSlot(reinterpret_cast<void*>(otherLoad));
+    CHECK(icons::resolve("editor/a.png","editor/a.png")==icons::Ready&&said("texture load chains to"));
+    CHECK(load("editor/c.png")==7&&load("editor/a.png")==7&&!calls&&protection()==PAGE_READONLY);
+    puts("PASS chain to a function of another module");
+
+    reset();
+    static int data;
+    setSlot(&data);
+    problems::hookReady=+[](){return true;};
+    problems::count=0;
+    CHECK(icons::resolve("editor/a.png","editor/a.png")==icons::Unavailable);
+    CHECK(icons::resolve("editor/b.png","editor/b.png")==icons::Unavailable);
+    CHECK(hooked()==&data&&problems::count==1&&!icons::count);
+    CHECK(!iconReady("a",L"maintab")||icons::hookState<0);
+    CHECK(icons::resolve("editor/c.png","editor/c.png")==icons::Ready); // Needs no hook.
+    puts("PASS unavailable hook fails only icons that need it and reports one problem");
+}
+void testChoices(){
+    reset();
+    write(wipFile(L"9100000001",L"maintab_own.png"));
+    write(gameFile(L"speed_fast.png"));
+    write(subscribedFile(L"20",L"pick.png"));
+    write(gameFile(L"maintab_plain.png"));
+    using icons::useIcon;
+    for(const char* id:{(const char*)nullptr,"","Upper","a b","../a",
+                        "0123456789012345678901234567890123456789012345678901234567890123"})
+        CHECK(!useIcon(id,"editor/speed_fast.png"));
+    static char longPath[200];
+    memset(longPath,'a',150);memcpy(longPath+150,".png",5);
+    for(const char* path:{(const char*)nullptr,"",".png","/editor/a.png","C:/a.png","../a.png",
+                          "editor\\speed_fast.png","editor/speed_fast.dds","editor/none.png",(const char*)longPath})
+        CHECK(!useIcon("pick",path));
+    CHECK(!icons::idCount&&!icons::hookState);
+    CHECK(useIcon("pick","editor/speed_fast.png")&&!icons::hookState&&!icons::count);
+    CHECK(useIcon("pick","editor/pick.png")&&useIcon("pick","editor/speed_fast.png"));
+    CHECK(!useIcon("pick","editor/none.png")); // Keeps the last choice.
+    CHECK(iconReady("pick",L"maintab")&&icons::count==1);
+    CHECK(load("editor/maintab_pick.png")==0&&call.path=="editor/speed_fast.png"&&prefixes.empty());
+    logged.clear();
+    CHECK(!useIcon("pick","editor/pick.png")&&said("late"));
+    CHECK(iconReady("pick",L"maintab")&&icons::count==1);
+    puts("PASS game icon through useIcon, replaced choice, invalid and late calls");
+
+    CHECK(useIcon("category","editor/pick.png")&&iconReady("category",L"bottomtab"));
+    CHECK(load("editor/bottomtab_category.png")==0&&opens(call.path,subscribedFile(L"20",L"pick.png")));
+    CHECK(iconReady("own",L"maintab")&&load("editor/maintab_own.png")==0);
+    CHECK(opens(call.path,wipFile(L"9100000001",L"maintab_own.png")));
+    const int entries=icons::count;
+    CHECK(iconReady("plain",L"maintab")&&icons::count==entries); // A game file needs no redirect.
+    CHECK(!iconReady("absent",L"maintab"));
+    CHECK(useIcon("absent","editor/pick.png")&&iconReady("absent",L"maintab")); // A retry is possible.
+    puts("PASS button and category icons from mods, the game and a retry");
+
+    Registry r;
+    TsmVanillaUIExtenderItem item{sizeof(item),"one","water","s",L"Section",longPath,0,0,[](void*){},nullptr};
+    CHECK(!r.add(&item));
+    longPath[127]=0;CHECK(r.add(&item));
+    TsmVanillaUIExtenderChoice options[]={{"x","editor/a.png",[](void*){},nullptr},
+                                          {"y","editor/b.png",[](void*){},nullptr}};
+    auto push=+[](List*,Tool* const*){};
+    CHECK(r.attach("one",options,2,push)&&r.used==2);
+    r.detach("one");
+    CHECK(!r.used&&!r.buttons[0].choiceCount&&r.attach("one",options,2,push));
+    CHECK(sizeof api==api.structSize&&offsetof(TsmVanillaUIExtenderApi,useIcon)==
+          offsetof(TsmVanillaUIExtenderApi,reportProblem)+sizeof api.reportProblem&&api.useIcon==useIcon);
+    puts("PASS icon path limit, removed choices and the new API entry");
+}
+void testPaths(){
+    reset();
+    std::string ansi;
+    const std::wstring odd=L"\x4E2D\x6587";
+    if(!icons::narrow(odd,ansi)){
+        write(subscribedFile(odd.c_str(),L"odd.png"));
+        write(wipFile(L"9100000001",L"odd.png"));
+        icons::shortPath=+[](LPCWSTR,LPWSTR,DWORD)->DWORD{return 0;};
+        icons::Found found;
+        CHECK(icons::locate("editor/odd.png",found)&&found.file==wipFile(L"9100000001",L"odd.png"));
+        CHECK(said("these characters"));
+        // A short name that the code page has is good.
+        static std::wstring brief;
+        brief=subscribedFile(L"BRIEF~1",L"odd.png");
+        icons::shortPath=+[](LPCWSTR,LPWSTR out,DWORD size)->DWORD{
+            wcscpy_s(out,size,brief.c_str());return DWORD(brief.size());};
+        CHECK(icons::locate("editor/odd.png",found)&&found.file==brief);
+        icons::shortPath=GetShortPathNameW;
+        puts("PASS folder name outside the code page");
+    }else puts("SKIP folder name outside the code page (UTF-8 or a matching code page)");
+
+    reset();
+    const size_t base=items.size()+wcslen(L"\\\\media_soviet\\editor\\long.png");
+    CHECK(base<245);
+    const std::wstring name(253-base,L'1');
+    write(subscribedFile(name.c_str(),L"long.png"));
+    CHECK(subscribedFile(name.c_str(),L"long.png").size()==253);
+    icons::Found found;
+    CHECK(!icons::locate("editor/long.png",found)&&said("longer than 250"));
+    write(wipFile(L"9100000001",L"long.png"));
+    icons::scanned=false;
+    CHECK(icons::locate("editor/long.png",found)&&found.file==wipFile(L"9100000001",L"long.png"));
+    puts("PASS too long path uses the next place");
+}
+void testSetting(){
+    reset();
+    const auto other=root+L"\\library";
+    write(other+L"\\77\\media_soviet\\editor\\set.png");
+    std::string value;
+    CHECK(icons::narrow(other,value));
+    write(game+L"\\tesmioloader\\tesmioloader.ini",("[tesmioloader]\r\nworkshop_path = "+value+"\\\r\n").c_str());
+    icons::Found found;
+    CHECK(icons::locate("editor/set.png",found)&&found.file==other+L"\\77\\media_soviet\\editor\\set.png");
+    CHECK(!icons::locate("editor/d.png",found)); // The default folder is not used.
+    reset();
+    write(game+L"\\tesmioloader\\tesmioloader.ini","[tesmioloader]\r\nworkshop_path =\r\n");
+    CHECK(icons::locate("editor/d.png",found)&&found.file==subscribedFile(L"9",L"d.png"));
+    puts("PASS workshop_path setting and the default Steam folder");
+}
+}
+int main(){
+    wchar_t file[MAX_PATH]{};
+    GetModuleFileNameW(nullptr,file,MAX_PATH);
+    *wcsrchr(file,L'\\')=0;
+    root=std::wstring(file)+L"\\icons_test_tree";
+    remove(root);
+    CreateDirectoryW(root.c_str(),nullptr);
+    game=root+L"\\steamapps\\common\\Game";
+    items=root+L"\\steamapps\\workshop\\content\\784150";
+    wip=game+L"\\media_soviet\\workshop_wip";
+    folders(game+L"\\media_soviet\\editor");
+    CHECK(SetCurrentDirectoryW(game.c_str()));
+
+    TsmHost stub{};
+    stub.log=logLine;
+    stub.readablePtr=[](const void*,size_t){return 1;};
+    host=&stub;
+    icons::gameFolder=fakeGame;
+    icons::findSlot=fakeSlot;
+    page=static_cast<void**>(VirtualAlloc(nullptr,4096,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
+    CHECK(page);
+
+    testOrder();
+    testRedirect();
+    testChain();
+    testChoices();
+    testPaths();
+    testSetting();
+    SetCurrentDirectoryW(file);
+    remove(root);
+}

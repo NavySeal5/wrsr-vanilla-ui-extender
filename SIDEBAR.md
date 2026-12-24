@@ -17,8 +17,12 @@ if (api && api->structSize >= offsetof(TsmVanillaUIExtenderApi, registerSidebarA
 }
 ```
 
-Install a 96 × 96 PNG at `media_soviet/editor/maintab_example_report.png`.
-The suffix must match the action ID. Use a unique plugin prefix and 1 to 63
+Supply a 96 × 96 PNG as `<item>/media_soviet/editor/maintab_example_report.png`
+in the `workshop_wip` folder of your mod. Players get it with the subscription. Do not
+copy it into the folders of the game. The suffix must match the action ID. To use a
+different file, for example an icon of the game, call
+`useIcon("example_report", "editor/maintab_lines.png")` before the registration
+(since 1.21). See [Icons for mods](README.md#icons-for-mods). Use a unique plugin prefix and 1 to 63
 lowercase ASCII letters, digits or underscores. Supply 1 to 63 UTF-16 units
 for the tooltip. The service copies both strings. It accepts up to 16 actions.
 It appends actions after the game entries in ascending order, with ID as the

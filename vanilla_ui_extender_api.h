@@ -1,6 +1,11 @@
 #pragma once
 #define TSM_SERVICE_VANILLA_UI_EXTENDER "Tesmio.BuildMenu"
 #define TSM_VANILLA_UI_EXTENDER_VERSION 1u
+// Icon files. A mod puts no file into the game's own folders. It has its PNG files in the
+// media_soviet folder of its Workshop item, for example <item>\media_soviet\editor\.
+// All icon paths are relative to media_soviet, use forward slashes and have at most 127 bytes.
+// Since 1.21 the extender searches: the subscribed Workshop items, then
+// media_soviet\workshop_wip, then the icons of the game.
 typedef struct TsmVanillaUIExtenderItem {
     unsigned structSize;
     const char *id, *category, *section;
@@ -12,7 +17,7 @@ typedef struct TsmVanillaUIExtenderItem {
 } TsmVanillaUIExtenderItem;
 typedef struct TsmSidebarAction {
     unsigned structSize;
-    const char* id;          // editor/maintab_<id>.png
+    const char* id;          // editor/maintab_<id>.png, or the file from useIcon
     const wchar_t* title;    // hover text
     int order;
     void (*onClick)(void*);
@@ -95,7 +100,7 @@ typedef struct TsmBuildingFrame {
 } TsmBuildingFrame;
 typedef struct TsmBuildingAction {
     unsigned structSize;
-    const char* id; // Unique ASCII key. Supply editor/maintab_<id>.png.
+    const char* id; // Unique ASCII key. Supply editor/maintab_<id>.png, or call useIcon.
     const wchar_t* tooltip;
     int order;
     int (*visible)(const TsmBuildingFrame*,void*); // Optional. Completed buildings only.
@@ -169,7 +174,8 @@ typedef struct TsmVanillaUIExtenderApi {
     // The native title replaces section, sectionTitle and sectionOrder.
     int (*registerNative)(const TsmVanillaUIExtenderItem*,int titleId,int position);
     // Since 1.2. Declare the category and its item together, in any load order.
-    // The game loads media_soviet/editor/bottomtab_<category>.png.
+    // The game loads editor/bottomtab_<category>.png relative to media_soviet. Supply it in
+    // the folder of your Workshop item, or select a file with useIcon.
     int (*registerCategoryItem)(const TsmVanillaUIExtenderItem*,const wchar_t* categoryTitle);
     // Since 1.3. Check structSize before use.
     int (*registerSidebarAction)(const TsmSidebarAction*);
@@ -205,4 +211,11 @@ typedef struct TsmVanillaUIExtenderApi {
     // Returns 1 if the player will see it in the main menu. Always writes to the loader log
     // if the data is valid.
     int (*reportProblem)(const TsmProblem*);
+    // Since 1.21. A sidebar, panel or building button, or a new construction category, with
+    // this id uses the PNG at path, not editor/maintab_<id>.png or editor/bottomtab_<id>.png.
+    // path is relative to media_soviet, for example "editor/speed_fast.png" (an icon of the game).
+    // Call it in TsmPluginStart before the registration of the id. A second call replaces the file.
+    // Returns 1 if the file was found. Returns 0 for an invalid id or path, a missing file or
+    // a late call. You can use it to check that an icon exists.
+    int (*useIcon)(const char* id,const char* path);
 } TsmVanillaUIExtenderApi;

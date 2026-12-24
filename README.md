@@ -1,4 +1,4 @@
-# Vanilla UI Extender 1.20.0
+# Vanilla UI Extender 1.21.0
 
 Vanilla UI Extender adds [extra buttons](#extra-buttons), [left sidebar actions](SIDEBAR.md), construction categories, sections and buttons in Workers & Resources 1.2.0.9.
 It uses TesmioLoader API 4. Build with Visual Studio 2022 and PowerShell.
@@ -14,15 +14,72 @@ subscription to a dependent mod does not install this DLL.
 Run ./stage.ps1 after ./build.ps1. It copies the DLL to
 `media_soviet/workshop_wip/9100000040/plugins` in the game folder and creates
 `workshopconfig.ini` if it is missing. The DLL is the only file that the extender
-needs to run. The demo is not included. The loader does not load plugins from
-`workshop_wip`, so also copy the DLL to `tesmioloader/plugins` for tests in the game.
+needs to run. `./stage.ps1 -Demo` stages the demo and its icons as a separate item.
+The loader does not load plugins from `workshop_wip`, so also copy the DLL to
+`tesmioloader/plugins` for tests in the game.
+
+## Icons for mods
+
+A mod puts no file into the folders of the game. It has its PNG files in its own
+Workshop item. The published item is a copy of the folder that you upload from
+`media_soviet/workshop_wip`. Thus put each file here:
+
+```
+media_soviet/workshop_wip/<item>/
+  workshopconfig.ini
+  plugins/MyMod.dll
+  media_soviet/editor/maintab_my_mod_report.png
+```
+
+Players get the file with the subscription. During development, keep the test copy
+of the DLL in `tesmioloader/plugins` and the icon in `workshop_wip`.
+
+Give each path relative to `media_soviet`, for example `editor/maintab_my_mod_report.png`
+or `gui/my_mod.png`. Use forward slashes, `.png` and at most 127 bytes. Since 1.21 the
+extender searches in this order:
+
+1. The subscribed items: `steamapps/workshop/content/784150/<item>/media_soviet/<path>`,
+   or `<item>/media_soviet/<path>` in the folder of `workshop_path` in `tesmioloader.ini`.
+2. `<game>/media_soviet/workshop_wip/<item>/media_soviet/<path>`.
+3. `<game>/media_soviet/<path>`. These are the icons of the game.
+
+The items of each place are searched in numeric order. If two items have the same
+path, the first one is used and the loader log has a warning. Thus use file names with
+the name of your mod. A file in an item with the path of a game icon replaces that
+icon where the extender loads it. An author who is also subscribed to the own item
+gets the subscribed file.
+
+### Use a game icon
+
+A button can show an icon that the game already has. A mod needs no copy of the file.
+For an item, a choice, a speed button or `registerTexture`, give the game path directly.
+Sidebar, panel and building buttons and new categories take their file name from the ID.
+For these, call `useIcon` before the registration of that ID:
+
+```cpp
+if (api && api->structSize >= offsetof(TsmVanillaUIExtenderApi, useIcon)
+        + sizeof(api->useIcon) && api->useIcon) {
+    // 0: invalid ID or path, missing file or a late call.
+    if (!api->useIcon("my_mod_report", "editor/maintab_lines.png"))
+        host->log("My Mod: the icon is missing");
+    api->registerSidebarAction(&action); // action.id is "my_mod_report"
+}
+```
+
+`useIcon` also works with a PNG of your mod. It uses the same search order. A second
+call before the registration replaces the file. A return value of 1 means that the
+file exists. Thus you can also use it to check an icon.
+
+The extender changes one function of the engine, the texture file load, only when an
+icon must come from a different file. If it cannot do that, the registration of such an
+icon fails and the player gets a problem report. This was not checked in the game yet.
 
 ## Upgrade from BuildMenu
 
 Close the game. Move BuildMenu.dll and BuildMenuDemo.dll out of the plugins
 folder before you install VanillaUIExtender.dll and the optional
-VanillaUIExtenderDemo.dll. Enable the new names in the launcher. Install
-the renamed demo icons as described in [the demo instructions](DEMO.md).
+VanillaUIExtenderDemo.dll. Enable the new names in the launcher. Stage
+the demo icons as described in [the demo instructions](DEMO.md).
 Keep only one provider active. The service identifier stays `Tesmio.BuildMenu`
 at version 1 for existing plugins. Older source code can include the
 compatibility header `buildmenu_api.h` alongside `vanilla_ui_extender_api.h`.
@@ -91,8 +148,8 @@ Custom Time 0.2.0 can add 5x and 10x to the right of the fast button.
 Install both DLLs and restart the game. The weather and population panels move
 to the right. At large UI scales, the extender reduces the space between indicators.
 See [Top bar](TOP_BAR.md) for the API, layout limits and custom panel investigation.
-Set the optional `icon` field on `TsmSpeedButton` to provide a
-`media_soviet` PNG path; see [Top bar](TOP_BAR.md).
+Set the optional `icon` field on `TsmSpeedButton` to provide a PNG path
+relative to `media_soviet`; see [Icons for mods](#icons-for-mods) and [Top bar](TOP_BAR.md).
 
 ## Plugin authors
 
@@ -102,7 +159,7 @@ pointer, structSize and registerItem. Pass a TsmVanillaUIExtenderItem with its s
 A return value of 1 means accepted. Check the loader log for menu construction errors.
 
 Choose a category from [the category list](CATEGORIES.md). Supply unique ASCII item and section IDs (63 bytes maximum),
-a section title (127 UTF-16 units maximum) and a game icon path (511 bytes maximum).
+a section title (127 UTF-16 units maximum) and an icon path (127 bytes maximum, see [Icons for mods](#icons-for-mods)).
 Use the same section ID, title and sectionOrder to share a custom section.
 Lower orders come first. IDs break ties. The service copies all strings.
 Keep the callback and context valid until exit. Queue work and return immediately.
@@ -202,7 +259,8 @@ if (api && api->structSize >= offsetof(TsmVanillaUIExtenderApi, registerCategory
 ```
 
 Use a new category key with 1 to 63 lowercase ASCII letters, digits or underscores.
-Install a 96 × 96 PNG at `media_soviet/editor/bottomtab_<key>.png` before startup.
+Supply a 96 × 96 PNG as `<item>/media_soviet/editor/bottomtab_<key>.png` in the
+`workshop_wip` folder of your mod, or select a file with `useIcon(<key>, path)`.
 Use a title of 1 to 127 UTF-16 units. Plugins can share the same category
 if the key and title agree. Each plugin must use registerCategoryItem for its
 buttons in that category. New categories follow the standard construction
@@ -303,7 +361,8 @@ if (api && api->structSize >= offsetof(TsmVanillaUIExtenderApi, registerPlaceAct
 }
 ```
 
-Install `media_soviet/editor/maintab_example_report.png` for this example.
+For this example, supply `<item>/media_soviet/editor/maintab_example_report.png`
+in the `workshop_wip` folder of your mod, or select a file with `useIcon`.
 Use a unique ID per location. Use lowercase ASCII letters, digits and underscores.
 Use 1 to 63 characters for each ID and title. Keep callbacks and contexts
 available until exit. A return value of zero indicates rejection.
@@ -323,7 +382,8 @@ Version 1.13 adds `registerBuildingAction` at the end of the service table.
 Check the table size and the function pointer before use. See [demo.cpp](demo.cpp).
 Register up to eight actions across all mods before the game loads UI textures.
 Supply a unique ID of 1 to 63 lowercase ASCII letters, digits or underscores.
-Install the icon as `media_soviet/editor/maintab_<id>.png`.
+Supply the icon as `<item>/media_soviet/editor/maintab_<id>.png` in the
+`workshop_wip` folder of your mod, or select a file with `useIcon`.
 Supply a tooltip of 1 to 95 wide characters and a click callback.
 
 The extender copies the ID and tooltip. Keep the callbacks and user data

@@ -3,6 +3,11 @@
 #include <cstdio>
 #include <cmath>
 #include <intrin.h>
+#include <algorithm>
+#include <atomic>
+#include <string>
+#include <tuple>
+#include <vector>
 #include "tesmio_api.h"
 #include "places.h"
 #include "speed.h"
@@ -203,6 +208,7 @@ bool verifiedModules(){
        ||!matches(engine,"3cda80ab81ba3f30acfb972c3c71caf460fdc618548f9f87e88d0aab2b96fa26"))return false;
     return true;
 }
+#include "icons.inl"
 bool installText(){
     if(!verifiedModules())return false;
     return hook("?GetString@C3D_LANGUAGE@@QEAAPEA_WH@Z",0x97ff0,0x8b1930,
@@ -225,21 +231,6 @@ bool install(){
     return host->installInlineHook(base+0x3a15a0,reinterpret_cast<void*>(drawItem),&originalDraw,
                 drawBytes,sizeof drawBytes,"Vanilla UI Extender menu selection")&&
            installFinish();
-}
-bool iconReady(const char* key,const wchar_t* prefix){
-    wchar_t file[MAX_PATH]{};
-    DWORD n=GetModuleFileNameW(nullptr,file,MAX_PATH);
-    if(!n||n>=MAX_PATH)return false;
-    auto leaf=wcsrchr(file,L'\\');
-    if(!leaf)return false;
-    ++leaf;
-    size_t room=MAX_PATH-size_t(leaf-file);
-    if(_snwprintf_s(leaf,room,_TRUNCATE,L"media_soviet\\editor\\%ls_%hs.png",prefix,key)<0)return false;
-    auto attributes=GetFileAttributesW(file);
-    if(attributes==INVALID_FILE_ATTRIBUTES||(attributes&FILE_ATTRIBUTE_DIRECTORY)){
-        host->log("Vanilla UI Extender missing icon %ls",file);return false;
-    }
-    return true;
 }
 using Press=bool(*)(void*);
 using Text=wchar_t*(*)(void*,int);
@@ -371,7 +362,8 @@ int registerButton(const TsmVanillaUIExtenderItem* item,int title,int position,c
     // Install once, only when a consumer needs the service. Never unload
     // this provider after a partial hook installation.
     static const bool ready=install();
-    if(!ready||(categoryTitle&&!categoryReady(item->category))){
+    if(!ready||(categoryTitle&&!categoryReady(item->category))||
+       icons::resolve(item->icon,item->icon)==icons::Unavailable){ // A missing file is only logged.
         registry.customCount=before;
         --registry.count;
         if(!ready)host->log("Vanilla UI Extender disabled. Check game version and conflicting menu hooks.");
@@ -403,6 +395,10 @@ int registerChoices(const char* parent,const TsmVanillaUIExtenderChoice* options
     if(!registry.attach(parent,options,count,reinterpret_cast<PushChoice>(base+0x20c00))){
         host->log("Vanilla UI Extender rejected invalid, duplicate or late choices");return 0;
     }
+    for(unsigned i=0;i<count;++i)if(icons::resolve(options[i].icon,options[i].icon)==icons::Unavailable){
+        registry.detach(parent);
+        return 0;
+    }
     host->log("Vanilla UI Extender accepted %u choices for %s",count,parent);
     return 1;
 }
@@ -415,7 +411,7 @@ int registerChoices(const char* parent,const TsmVanillaUIExtenderChoice* options
 #include "speed.inl"
 #include "map_layer.inl"
 const TsmVanillaUIExtenderApi api{sizeof(api),registerItem,registerNative,registerCategoryItem,registerSidebarAction,registerChoices,registerPlaceAction,registerBuildingSection,registerBuildingSectionAt,registerPlaceTab,registerMainMenuAction,topbar::registerButtons,topbar::registerPanel,buildingActions::registerAction,sizeof(TsmSpeedButton),
-    canvas::registerTexture,mapLayer::registerLayer,problems::report};
+    canvas::registerTexture,mapLayer::registerLayer,problems::report,icons::useIcon};
 }
 extern "C" float sectionVisible(unsigned index){return building::visibleBlock(index);}
 extern "C" void listHeading(unsigned index,void* context,unsigned char* window,float* x,float* y,unsigned char* store){
@@ -431,7 +427,7 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->engineModule||!h->exeBase||!h->exeModule)return 1;
     host=h;
     info->name="Vanilla UI Extender";
-    info->version="1.20.0";
+    info->version="1.21.0";
     return h->provide(TSM_SERVICE_VANILLA_UI_EXTENDER,TSM_VANILLA_UI_EXTENDER_VERSION,&api)?0:1;
 }
 // Problem reports can arrive late. Patch the main menu during startup.

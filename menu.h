@@ -103,7 +103,7 @@ struct Registry {
         if(!parent||parent->choiceCount)return false;
         for(unsigned i=0;i<size;++i){
             auto& o=options[i];
-            if(!o.id||!*o.id||strlen(o.id)>=64||!o.icon||!*o.icon||strlen(o.icon)>=512||
+            if(!o.id||!*o.id||strlen(o.id)>=64||!o.icon||!*o.icon||strlen(o.icon)>=128||
                !o.onClick||hasChoice(o.id))return false;
             for(int j=0;j<count;++j)if(!strcmp(buttons[j].tool.name,o.id))return false;
             for(unsigned j=0;j<i;++j)if(!strcmp(options[j].id,o.id))return false;
@@ -120,13 +120,21 @@ struct Registry {
         }
         return true;
     }
+    // Remove the last attached choices. The direct action stays.
+    void detach(const char* id){
+        for(int i=0;i<count;++i)
+            if(!strcmp(buttons[i].tool.name,id)&&buttons[i].choiceCount){
+                used-=buttons[i].choiceCount;
+                buttons[i].firstChoice=buttons[i].choiceCount=0;
+            }
+    }
     Button buttons[64]{};
     int count{};
     bool sealed{};
     bool add(const TsmVanillaUIExtenderItem* p,int native=0,int position=-1,const Category* customTarget=nullptr){
         if(sealed||count==64||!p||p->structSize<sizeof(*p)||!p->onClick||
            !p->category||!p->id||!*p->id||strlen(p->id)>=64||
-           !p->icon||!*p->icon||strlen(p->icon)>=512)return false;
+           !p->icon||!*p->icon||strlen(p->icon)>=128)return false;
         if(hasChoice(p->id))return false;
         auto category=customTarget?customTarget:lookup(p->category);
         if(!category)return false;

@@ -35,7 +35,7 @@ static void logLine(const char* format,...){
     logged+=buffer;
     logged+='\n';
 }
-static int textureCount,layerCount;
+static int textureCount,layerCount,iconCount;
 static TsmMainMenuAction menuEntry{};
 static TsmProblem reported{};
 static std::wstring reportedMod,reportedReason;
@@ -101,6 +101,11 @@ static const void* consume(const char* name,unsigned version){
         return 1;
     };
     api.registerMainMenuAction=[](const TsmMainMenuAction* a){menuEntry=*a;return 1;};
+    api.useIcon=[](const char* id,const char* path){
+        assert(!strcmp(id,"vue_demo_b")&&!strcmp(path,"editor/maintab_lines.png")&&!sidebar.count);
+        ++iconCount;
+        return 1;
+    };
     api.reportProblem=[](const TsmProblem* p){
         reported=*p;reportedMod=p->mod;reportedReason=p->reason;
         SetEvent(reportDone);
@@ -258,12 +263,12 @@ int main(){
         if(pass==1)assert(registry.add(&dam));
         legacy=pass==0;
         registered=panels=actions=0;
-        textureCount=layerCount=0;
+        textureCount=layerCount=iconCount=0;
         logged.clear();
         assert(!start());
-        for(const char* missing:{"1.16 for drawing tools","1.17 for map layers"})
+        for(const char* missing:{"1.16 for drawing tools","1.17 for map layers","1.21 for game icons"})
             assert((logged.find(missing)!=std::string::npos)==legacy);
-        assert(textureCount==(legacy?0:1)&&layerCount==(legacy?0:2));
+        assert(textureCount==(legacy?0:1)&&layerCount==(legacy?0:2)&&iconCount==(legacy?0:1));
         assert(registered==(legacy?2:7));
         assert(actions==(legacy?0:1));
         assert(panels==(legacy?0:1));

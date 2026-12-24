@@ -215,7 +215,11 @@ int registerButtons(const TsmSpeedButton* items,unsigned count){
         return 0;
     }
     bool hasIcon=false;
-    for(unsigned i=0;i<count;++i)if(items[i].icon&&*items[i].icon)hasIcon=true;
+    for(unsigned i=0;i<count;++i)if(items[i].icon&&*items[i].icon){
+        // A missing file keeps the text label.
+        if(icons::resolve(items[i].icon,items[i].icon)==icons::Unavailable)return 0;
+        hasIcon=true;
+    }
     if(hasIcon&&!ensureIcons())host->log("Vanilla UI Extender uses speed text because icon loading is unavailable");
     row=candidate;
     host->log("Vanilla UI Extender registered %u speed buttons",count);

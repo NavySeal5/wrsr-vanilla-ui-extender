@@ -231,7 +231,7 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->log||!h->consume)return 1;
     host=h;
     info->name="Vanilla UI Extender Demo";
-    info->version="1.20.0";
+    info->version="1.21.0";
     return 0;
 }
 extern "C" __declspec(dllexport) int TsmPluginStart(){
@@ -310,6 +310,11 @@ extern "C" __declspec(dllexport) int TsmPluginStart(){
         TsmSidebarAction action{sizeof(action),e.id,e.title,e.order,clicked,&e};
         if(!api->registerPlaceAction(i,&action))host->log("Vanilla UI Extender Demo rejected %s",e.id);
     }
+    // Since 1.21. B shows an icon of the game. The demo needs no copy of that file.
+    if(api->structSize>=offsetof(TsmVanillaUIExtenderApi,useIcon)+sizeof(api->useIcon)&&api->useIcon){
+        if(!api->useIcon("vue_demo_b","editor/maintab_lines.png"))
+            host->log("Vanilla UI Extender Demo cannot use the game icon");
+    }else host->log("Vanilla UI Extender Demo needs version 1.21 for game icons.");
     for(auto& e:sidebarExamples){
         TsmSidebarAction action{sizeof(action),e.id,e.title,e.order,clicked,&e};
         if(!api->registerSidebarAction(&action))host->log("Vanilla UI Extender Demo rejected sidebar action %s",e.id);

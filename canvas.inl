@@ -191,7 +191,7 @@ void line(const TsmCanvas* c,float x1,float y1,float x2,float y2,float thickness
     });
 }
 struct Texture {
-    char path[512];
+    char path[128];
     void* object;
 };
 Texture textures[64]{};
@@ -280,35 +280,13 @@ void drawTab(TsmPlaceFrame& f,void(*body)(const TsmPlaceFrame*,void*),void* data
 
 // Replaced by tests.
 bool(*loaderReady)()=ensureIcons;
-bool texturePath(const char* path){
-    if(!path)return false;
-    const size_t length=strnlen(path,512);
-    if(length<5||length>=512||path[0]=='/'||_stricmp(path+length-4,".png")||strstr(path,".."))return false;
-    for(size_t i=0;i<length;++i)
-        if(static_cast<unsigned char>(path[i])<32||strchr("\\:*?\"<>|",path[i]))return false;
-    return true;
-}
-bool textureFile(const char* path){
-    wchar_t file[MAX_PATH]{};
-    DWORD n=GetModuleFileNameW(nullptr,file,MAX_PATH);
-    if(!n||n>=MAX_PATH)return false;
-    auto leaf=wcsrchr(file,L'\\');
-    if(!leaf)return false;
-    ++leaf;
-    if(_snwprintf_s(leaf,MAX_PATH-size_t(leaf-file),_TRUNCATE,L"media_soviet\\%hs",path)<0)return false;
-    auto attributes=GetFileAttributesW(file);
-    if(attributes==INVALID_FILE_ATTRIBUTES||(attributes&FILE_ATTRIBUTE_DIRECTORY)){
-        host->log("Vanilla UI Extender missing texture %ls",file);return false;
-    }
-    return true;
-}
 int registerTexture(const char* path){
-    if(!texturePath(path)){host->log("Vanilla UI Extender rejected invalid texture path");return 0;}
+    if(!icons::validPath(path)){host->log("Vanilla UI Extender rejected invalid texture path");return 0;}
     for(int i=0;i<textureCount;++i)if(!strcmp(textures[i].path,path))return i+1;
     if(texturesSealed||textureCount==64){
         host->log("Vanilla UI Extender rejected late or excess texture %s",path);return 0;
     }
-    if(!textureFile(path))return 0;
+    if(icons::resolve(path,path)!=icons::Ready)return 0;
     if(!loaderReady()){
         host->log("Vanilla UI Extender textures unavailable. Check game version and hooks.");
         selfProblem(L"Mod images are off. The game version or another mod does not match.");
