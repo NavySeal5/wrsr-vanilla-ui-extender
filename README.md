@@ -1,4 +1,4 @@
-# Vanilla UI Extender 1.22.0
+# Vanilla UI Extender 1.22.1
 
 Vanilla UI Extender adds [extra buttons](#extra-buttons), [left sidebar actions](SIDEBAR.md), construction categories, sections and buttons in Workers & Resources 1.2.0.9.
 It uses TesmioLoader API 4. Build with Visual Studio 2022 and PowerShell.
@@ -72,7 +72,8 @@ file exists. Thus you can also use it to check an icon.
 
 The extender changes one function of the engine, the texture file load, only when an
 icon must come from a different file. If it cannot do that, the registration of such an
-icon fails and the player gets a problem report. This was not checked in the game yet.
+icon fails and the player gets a problem report. The log of a game session on
+2026-12-24 shows that the icons came from `workshop_wip`.
 
 ## Upgrade from BuildMenu
 

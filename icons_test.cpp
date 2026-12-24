@@ -145,6 +145,8 @@ void testRedirect(){
     CHECK(call.path.rfind("../",0)==0&&call.prefix=="media_soviet/"&&prefixes.empty());
     CHECK(opens(call.path,subscribedFile(L"20",L"a.png")));
     CHECK(said("cannot load")&&said("(result 42)"));
+    result=3;logged.clear(); // The game already has the image.
+    CHECK(load("editor/a.png")==3&&!said("cannot load"));
     result=0;
     CHECK(load("editor/b.png")==0&&opens(call.path,wipFile(L"9100000001",L"b.png")));
     for(const char* other:{"editor/c.png","editor/A.png","editor\\a.png"}){

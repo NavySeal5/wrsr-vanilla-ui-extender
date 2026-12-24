@@ -249,7 +249,8 @@ int load(void* texture,const char* path,int width,int height,unsigned levels,int
             setPrefix(saved);
         }
     }
-    if(result)host->log("Vanilla UI Extender cannot load %s for %s (result %d)",
+    // 3: the game already has this image, for example from registerTexture. It uses it again.
+    if(result&&result!=3)host->log("Vanilla UI Extender cannot load %s for %s (result %d)",
                         entry->wide[0]?entry->file:entry->source,entry->name,result);
     return result;
 }
