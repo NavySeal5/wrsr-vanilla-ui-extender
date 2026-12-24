@@ -7,7 +7,7 @@ extern "C" void testList(void*,unsigned char*,float*,void*,bool);
 extern "C" void testStoreHeading(void*,unsigned char*,float*);
 
 namespace {
-unsigned char image[0xae9000],window[0x698],other[0x698],site[0x608],def[0x36c];
+unsigned char image[0xae9000],window[0x698],second[0x698],site[0x608],def[0x36c];
 void logLine(const char*,...){}
 int nativeCalls{},headers{},ends{},bodies{};
 bool press{};
@@ -419,7 +419,7 @@ int main(){
     *reinterpret_cast<float*>(image+0x9dc08c)=.8f;
     *reinterpret_cast<void**>(image+0x9df338)=site;
     *reinterpret_cast<decltype(&title)*>(image+0x8b1920)=title;
-    for(auto w:{window,other})*reinterpret_cast<Byte**>(w+0x240)=site;
+    for(auto w:{window,second})*reinterpret_cast<Byte**>(w+0x240)=site;
     *reinterpret_cast<Byte**>(site+0x318)=def;
     *reinterpret_cast<unsigned*>(def+0x368)=7;
     strcpy_s(reinterpret_cast<char*>(def),64,"plant");
@@ -445,7 +445,7 @@ int main(){
     assert(sections[0].disabled);
     frame(window,true,138,2);
     auto first=last;
-    frame(other,false,98,2);
+    frame(second,false,98,2);
     frame(window,false,138,2);
     assert(last==first);
     frame(window,true,98,2);

@@ -6,6 +6,10 @@
 #include "tesmio_api.h"
 #include "places.h"
 #include "speed.h"
+#include <d3d11.h>
+#include <wrl/client.h>
+#include <vector>
+#include "window_core.h"
 struct ListSite {
     void* entry;
     unsigned heading,call;
@@ -399,11 +403,16 @@ int registerChoices(const char* parent,const TsmVanillaUIExtenderChoice* options
     return 1;
 }
 #include "place_hooks.inl"
+#include "canvas.inl"
 #include "building_sections.inl"
 #include "building_actions.inl"
 #include "main_menu.inl"
 #include "speed.inl"
-const TsmVanillaUIExtenderApi api{sizeof(api),registerItem,registerNative,registerCategoryItem,registerSidebarAction,registerChoices,registerPlaceAction,registerBuildingSection,registerBuildingSectionAt,registerPlaceTab,registerMainMenuAction,topbar::registerButtons,topbar::registerPanel,buildingActions::registerAction,sizeof(TsmSpeedButton)};
+#include "map_layer.inl"
+#include "window_layer.inl"
+const TsmVanillaUIExtenderApi api{sizeof(api),registerItem,registerNative,registerCategoryItem,registerSidebarAction,registerChoices,registerPlaceAction,registerBuildingSection,registerBuildingSectionAt,registerPlaceTab,registerMainMenuAction,topbar::registerButtons,topbar::registerPanel,buildingActions::registerAction,sizeof(TsmSpeedButton),
+    canvas::registerTexture,mapLayer::registerLayer,
+    windowLayer::registerWindow,windowLayer::setOpen,windowLayer::setAreas,windowLayer::setKeyboard,windowLayer::isOpen};
 }
 extern "C" float sectionVisible(unsigned index){return building::visibleBlock(index);}
 extern "C" void listHeading(unsigned index,void* context,unsigned char* window,float* x,float* y,unsigned char* store){
@@ -419,6 +428,6 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->engineModule||!h->exeBase||!h->exeModule)return 1;
     host=h;
     info->name="Vanilla UI Extender";
-    info->version="1.15.0";
+    info->version="1.18.0";
     return h->provide(TSM_SERVICE_VANILLA_UI_EXTENDER,TSM_VANILLA_UI_EXTENDER_VERSION,&api)?0:1;
 }

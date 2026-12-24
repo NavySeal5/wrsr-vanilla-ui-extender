@@ -22,6 +22,10 @@ void activatePlace(int target,Action& action){
 
 namespace topbar { extern speed::Row row; }
 namespace buildingActions { void loadIcons(void*,CreateTexture); }
+namespace canvas {
+void loadTextures(void*,CreateTexture);
+void drawTab(TsmPlaceFrame&,void(*)(const TsmPlaceFrame*,void*),void*);
+}
 void* loadPlaceIcons(void* manager,const char* path){
     auto create=reinterpret_cast<CreateTexture>(textureFactory.get());
     if(!create)return nullptr;
@@ -47,6 +51,7 @@ void* loadPlaceIcons(void* manager,const char* path){
         if(button.texture)host->log("Vanilla UI Extender loaded speed icon %s",button.icon);
     }
     buildingActions::loadIcons(manager,create);
+    canvas::loadTextures(manager,create);
     updateOverlayTable();
     return create(manager,path);
 }

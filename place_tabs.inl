@@ -29,7 +29,7 @@ bool showPlaceTab(int target,void* object){
     *reinterpret_cast<float*>(world+0xae88)=height;
     if(target==VUE_REPLACEMENT)
         *reinterpret_cast<double*>(static_cast<unsigned char*>(object)+0xb8)=double(top+height);
-    selectedTab->draw(&f,selectedTab->context);
+    canvas::drawTab(f,selectedTab->draw,selectedTab->context);
     return true;
 }
 

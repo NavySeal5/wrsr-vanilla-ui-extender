@@ -1,7 +1,8 @@
 # Proposals for shared UI services
 
-Status: draft of 2026-12-24. No code exists for these proposals.
-The names in the code samples are not final.
+Status on 2026-12-24: proposals 1, 2 and 3 are in version 1.18.0. They were not tested in the game.
+Proposal 4 is a draft. The code samples show the draft API. See [Drawing, map and windows](DRAWING.md)
+and `vanilla_ui_extender_api.h` for the final API.
 
 These proposals come from a review of the source code of the other mods in `D:\dev`.
 The review was static. The mods were not tested together in the game.

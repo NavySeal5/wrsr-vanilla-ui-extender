@@ -1,4 +1,4 @@
-# Vanilla UI Extender 1.15.0
+# Vanilla UI Extender 1.18.0
 
 Vanilla UI Extender adds [extra buttons](#extra-buttons), [left sidebar actions](SIDEBAR.md), construction categories, sections and buttons in Workers & Resources 1.2.0.9.
 It uses TesmioLoader API 4. Build with Visual Studio 2022 and PowerShell.
@@ -20,6 +20,11 @@ at version 1 for existing plugins. Older source code can include the
 compatibility header `buildmenu_api.h` alongside `vanilla_ui_extender_api.h`.
 
 The optional demo adds a live satiety panel to the right of happiness. See [Top bar](TOP_BAR.md).
+
+## Shared drawing, map and window services
+
+Versions 1.16 to 1.18 add drawing tools, map layers and a window layer for plugin authors.
+See [Drawing, map and windows](DRAWING.md). These functions were not tested in the game yet.
 
 ## Speed buttons
 

@@ -17,6 +17,7 @@ void tabBody(const TsmPlaceFrame* f,void* data){
     assert(f->structSize==sizeof(*f)&&f->place==selectedPlace);
     assert(f->x==224&&f->y>=146&&f->width==552&&f->height==360);
     assert(f->print==tabPrint&&f->font==memory&&data==&bodies);
+    assert(!f->canvas); // This stand-in has no drawing bindings.
     ++bodies;
 }
 int nativeHits;
@@ -150,6 +151,7 @@ int main(){
 
     TsmHost stub{};
     stub.exeBase=memory;
+    stub.log=[](const char*,...){}; // The drawing tools log that they cannot bind here.
     stub.readablePtr=[](const void*,size_t){return 1;};
     stub.allocNear=[](unsigned char*,size_t){return memory+0xaa0000;};
     host=&stub;

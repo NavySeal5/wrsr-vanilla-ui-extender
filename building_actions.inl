@@ -74,7 +74,8 @@ int layout(TsmBuildingFrame& f,int eligible,bool more,float size,Draw draw){
 }
 int render(void* context,Byte* window,int eligible,float* row){
     TsmBuildingFrame f{};
-    if(!building::makeFrame(f,context,window,row,row+1)||!host->readablePtr(window,0x6c5))return 0;
+    canvas::Canvas tools{};
+    if(!building::makeFrame(f,context,window,row,row+1,&tools)||!host->readablePtr(window,0x6c5))return 0;
     auto b=host->exeBase;
     auto device=building::read<void*>(b+0xa34dc8);
     auto mouse=reinterpret_cast<MousePosition>(mousePosition.get());
@@ -101,7 +102,7 @@ int render(void* context,Byte* window,int eligible,float* row){
         bool hover=hit(b+0xa08070,&point,5.f*frame.scale,0)&&window[0x20];
         bool clicked=false;
         if(hover){
-            wcscpy_s(reinterpret_cast<wchar_t*>(world+0xd640),0x800,a.tooltip);
+            canvas::setTooltip(world,a.tooltip);
             clicked=!consumed&&take(input);
             if(clicked)consumed=true;
         }

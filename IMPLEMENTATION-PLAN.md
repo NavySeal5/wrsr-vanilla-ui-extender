@@ -1,6 +1,10 @@
 # Implementation plan for shared UI services
 
-Status: draft of 2026-12-24. Work has not started.
+Status on 2026-12-24: the extender code for proposals 1, 2 and 3 exists as version 1.18.0, with local
+tests and a demo. The in-game checks are open. No other mod is converted.
+
+The user approved proposals 1 to 3 together. The extender part of stage 8 was thus done with stage 6,
+before the test in stage 5. The demo windows use Direct3D and not the canvas.
 This plan implements the [proposals](PROPOSALS.md).
 
 ## Order

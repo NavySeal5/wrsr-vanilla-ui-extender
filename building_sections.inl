@@ -153,7 +153,9 @@ int inClickArea(const TsmBuildingFrame* f,float x,float y,float width,float heig
     return unclip(clip,mouse)&&mouse.x>=x&&mouse.x<x+width&&mouse.y>=y&&mouse.y<y+height;
 }
 #include "section_positions.inl"
-bool makeFrame(TsmBuildingFrame& f,void* context,Byte* window,const float* x,const float* y){
+// The caller owns the tools. They must live as long as the callbacks use the frame.
+bool makeFrame(TsmBuildingFrame& f,void* context,Byte* window,const float* x,const float* y,
+               canvas::Canvas* tools=nullptr){
     if(!window||!context||!x||!y||!host->readablePtr(window,0x698)||read<int>(window+0x248)!=0)return false;
     auto site=read<const Byte*>(window+0x240);
     if(!site||!host->readablePtr(site,0x608)||read<float>(site+0x604)!=1)return false;
@@ -172,12 +174,14 @@ bool makeFrame(TsmBuildingFrame& f,void* context,Byte* window,const float* x,con
     if(!f.font||!f.print||!std::isfinite(*x)||!std::isfinite(*y)||!(f.scale>=.25f&&f.scale<=4))return false;
     f.y=*y;
     f.inClickArea=pointer.slot?inClickArea:nullptr;
+    f.canvas=tools?canvas::make(*tools,canvas::Section,f.scale,window):nullptr;
     return true;
 }
 void append(void* context,Byte* window,const float* x,float* y,int placement,const char* anchor){
     sealed=true;
     TsmBuildingFrame f{};
-    if(!makeFrame(f,context,window,x,y))return;
+    canvas::Canvas tools{};
+    if(!makeFrame(f,context,window,x,y,&tools))return;
     emit(f,y,placement,anchor);
 }
 #include "section_routes.inl"
