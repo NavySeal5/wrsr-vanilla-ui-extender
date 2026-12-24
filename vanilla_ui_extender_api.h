@@ -91,6 +91,7 @@ typedef struct TsmBuildingFrame {
     // Null if the pointer binding is unavailable.
     int (*inClickArea)(const struct TsmBuildingFrame*,float x,float y,float width,float height);
     const TsmCanvas* canvas; // Since 1.16. Null if the drawing tools are unavailable.
+    float mapY; // Since 1.18. Height of the building origin.
 } TsmBuildingFrame;
 typedef struct TsmBuildingAction {
     unsigned structSize;

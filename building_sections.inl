@@ -166,7 +166,7 @@ bool makeFrame(TsmBuildingFrame& f,void* context,Byte* window,const float* x,con
     f.asset=reinterpret_cast<const char*>(def);
     if(strnlen(f.asset,64)==64)return false;
     f.buildingType=read<unsigned>(def+0x368);
-    f.mapX=read<float>(site+0x350);f.mapZ=read<float>(site+0x358);
+    f.mapX=read<float>(site+0x350);f.mapY=read<float>(site+0x354);f.mapZ=read<float>(site+0x358);
     f.x=*x;f.scale=read<float>(b+0x9dc08c);
     f.context=context;f.window=window;f.building=site;
     f.manager=b+0x9e0fc0;f.font=read<void*>(b+0x9df338);

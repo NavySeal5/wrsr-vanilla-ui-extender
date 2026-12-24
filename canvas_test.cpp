@@ -415,7 +415,7 @@ void testFrames(){
     auto world=image+worldRva;
     auto check=+[](const TsmBuildingFrame* f){
         auto c=f->canvas;
-        assert(c&&c->structSize==sizeof(TsmCanvas)&&c->scale==f->scale);
+        assert(c&&c->structSize==sizeof(TsmCanvas)&&c->scale==f->scale&&f->mapY==12);
         int before=draws;
         c->fillRect(c,f->x,f->y,10,10,~0u);
         assert(draws==before+1);
@@ -429,6 +429,7 @@ void testFrames(){
         [](const TsmBuildingFrame* f,void*){frameCheck(f);return 1;},
         [](const TsmBuildingFrame* f,void*){frameCheck(f);return 20.f;},nullptr};
     assert(add(&s));
+    *reinterpret_cast<float*>(site+0x354)=12;
     float x=100,y=0;
     layout(world,window,&x,&y);
     assert(seen==2&&y==50);

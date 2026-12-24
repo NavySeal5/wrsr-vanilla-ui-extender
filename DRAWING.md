@@ -55,7 +55,8 @@ if (VUE_HAS(api, TsmVanillaUIExtenderApi, registerMapLayer)) api->registerMapLay
 
 - `VUE_MAP_BELOW_UI` draws before the game interface. `VUE_MAP_ABOVE_UI` draws after it.
 - In each phase, lower orders draw first. IDs break ties.
-- Map positions use `y` for the height. The extender does not supply the terrain height.
+- Map positions use `y` for the height. `TsmBuildingFrame` has `mapX`, `mapY` and `mapZ`
+  for its building. The extender does not supply the terrain height at other positions.
 - Put many lines in one `lines` call.
 - `toScreen` returns 0 for a position behind the camera.
 - The canvas uses screen coordinates. Its input functions return 0 and its tooltip does nothing.

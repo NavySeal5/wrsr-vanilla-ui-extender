@@ -12,7 +12,7 @@ try {
     & "$PSScriptRoot/demo_icons.ps1"
     & cl.exe @flags /LD /FeVanillaUIExtenderDemo.dll ..\demo.cpp user32.lib
     if($LASTEXITCODE){throw 'Demo DLL build failed'}
-    & cl.exe @flags /Fedemo_test.exe ..\demo_test.cpp
+    & cl.exe @flags /Fedemo_test.exe ..\demo_test.cpp d3d11.lib
     if($LASTEXITCODE){throw 'Demo test build failed'}
     & .\demo_test.exe
     if($LASTEXITCODE){throw 'Demo test failed'}

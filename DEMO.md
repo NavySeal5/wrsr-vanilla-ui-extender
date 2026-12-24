@@ -25,8 +25,9 @@ Enable both DLLs and restart. No Workshop download is necessary.
 Enable Dynamic Rivers to see the Dam button between 2 and 3.
 
 Open a disposable republic. Look for a teal **A** and a purple **B** in the
-left sidebar. Hover over each icon to see its title. Click each icon and
-close its dialog before the next click. Verify that Settings, Population
+left sidebar. Hover over each icon to see its title. Click **B** and
+close its dialog. Click **A**. It opens the two demo windows (see
+[Windows](#windows)). With an extender older than 1.18, A shows a dialog. Verify that Settings, Population
 statistics and Economy and trade still open. Reload the republic and check
 that each letter appears once.
 
@@ -63,6 +64,63 @@ Select a vanilla small or large heating plant. **Demo - Heating plant** follows
 **Modules** if available. Otherwise it moves to the bottom group. Other
 buildings omit this marker. Version 1.6 shows the two original demo sections
 at the bottom without the extra placement markers.
+
+## Drawing tools
+
+Use Extender 1.16 or later. Check each step at 80% and 100% UI scale.
+
+1. Select a completed building. Expand **Demo - Building details**.
+2. Check for a green rectangle, an orange line, the purple **H** image and
+   the **Demo click** button. No item covers the text or the next section.
+3. Hold the pointer on the button. Check for the tooltip.
+4. Click the button two times. Check that the count increases by two, and
+   that the loader log has two lines with `button in building section`.
+5. Scroll the window. Click the button at the edge of the visible area.
+   Check that a click on a hidden part of the button does nothing.
+6. Click with a construction tool active. Check that the tool does not build.
+7. Open **Economy and trade** and select **E**. Do steps 2 to 4 there. The log
+   line contains `button in economy tab`.
+8. Check that the game buttons still work.
+
+## Map layers
+
+Use Extender 1.17 or later.
+
+The demo draws nothing before a building shows a demo section. Then it draws
+a yellow 100 m square around the last such building, and the text
+**Demo map layer** at its centre.
+
+The square is flat, at the height of the building. On a slope, parts of it can
+be below or above the terrain. With an extender older than 1.18 the height is 0.
+
+1. Load a republic. Check that there is no square.
+2. Select a building. Expand **Demo - Building details**. Find the square.
+3. Move, turn and zoom the camera. Check that the square stays around
+   the building. The game interface covers the square. The text is above
+   the interface.
+4. Select a different building and expand the section. Check that the square moves.
+
+The position stays after you load a different republic, until a demo section draws.
+
+## Windows
+
+Use Extender 1.18 or later. The demo draws two windows with coloured
+rectangles. Windows have no text. The second window has a dark mark: it
+takes the keyboard.
+
+1. Click **A** in the sidebar. Check for two windows that overlap.
+2. Click each window. Check that the front window has a red title and the
+   other window has a grey title.
+3. Move the pointer on a window. The body is blue. Hold a mouse button.
+   The body is yellow. The map does not react to this click.
+4. Drag a window by its title. Check that it stops at the screen edge and
+   that clicks on its old position go to the game.
+5. Bring the second window to the front and type. Check for `character`
+   lines in the loader log. Check that the game does not react to these keys.
+6. Hold a button on a window and press Alt+Tab. Return to the game. Check
+   that the window does not move and that no button stays down.
+7. Press Escape two times. Each press closes one window. The game menu does
+   not open. The log has one `closed` line for each window.
 
 ## Construction menu
 
