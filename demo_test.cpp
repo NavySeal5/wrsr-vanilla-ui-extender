@@ -1,5 +1,6 @@
 #include <windows.h>
 #include <cassert>
+#include <cstdarg>
 #include <cstdio>
 #include "tesmio_api.h"
 #include "places.h"
@@ -7,10 +8,18 @@
 static menu::Registry registry;
 static menu::Sidebar sidebar;
 static menu::Place places[VUE_PLACE_COUNT];
-static TsmBuildingSection sections[6];
-static int registered,lines;
+static TsmBuildingSection sections[7];
+static TsmBuildingAction heating{};
+static unsigned displayedClicks,expectedClicks;
+static int registered,lines,panels,actions;
 static void printLine(void*,void*,float x,float y,unsigned,const wchar_t* format,...){
     assert(x==112&&y==50+25*lines&&!wcscmp(format,L"%ls"));
+    va_list args;
+    va_start(args,format);
+    auto text=va_arg(args,const wchar_t*);
+    if(auto count=wcsstr(text,L"H clicks this session: "))
+        assert(swscanf_s(count,L"H clicks this session: %u",&displayedClicks)==1);
+    va_end(args);
     ++lines;
 }
 static bool available,legacy;
@@ -31,13 +40,38 @@ static const void* consume(const char* name,unsigned version){
             sections[registered++]=*s;
             return 1;
         },[](const TsmBuildingSection* s,int pos,const char* anchor,int missing){
-            constexpr int positions[]={VUE_AFTER,VUE_TOP,VUE_BOTTOM,VUE_AFTER,VUE_AFTER,VUE_BEFORE};
-            const char* anchors[]={"mbf.modules","","","storage","electricity","water_sewage"};
-            assert(registered<6&&pos==positions[registered]&&!strcmp(anchor?anchor:"",anchors[registered]));
+            constexpr int positions[]={VUE_AFTER,VUE_TOP,VUE_TOP,VUE_BOTTOM,VUE_AFTER,VUE_AFTER,VUE_BEFORE};
+            const char* anchors[]={"mbf.modules","","","","storage","electricity","water_sewage"};
+            assert(registered<7&&pos==positions[registered]&&!strcmp(anchor?anchor:"",anchors[registered]));
             assert(missing==(registered?VUE_SKIP:VUE_FALLBACK_BOTTOM));
             sections[registered++]=*s;
             return 1;
+        },[](int target,const TsmPlaceTab* tab){
+            assert(tab->structSize==sizeof(*tab)&&tab->draw&&tab->userData);
+            TsmSidebarAction a{sizeof(a),tab->id,tab->title,tab->order,[](void*){},tab->userData};
+            auto& place=places[target];
+            assert(place.add(target,&a));
+            place.entries.actions[0].draw=tab->draw;
+            return 1;
         }};
+    api.registerBuildingAction=[](const TsmBuildingAction* a){
+        assert(a->structSize==sizeof(*a)&&a->click&&a->visible&&!strcmp(a->id,"vue_demo_h"));
+        assert(GetFileAttributesA("editor/maintab_vue_demo_h.png")!=INVALID_FILE_ATTRIBUTES);
+        TsmBuildingFrame f{};
+        f.asset="heating_plant_small";assert(a->visible(&f,a->userData));
+        f.asset="heating_plant_big";assert(a->visible(&f,a->userData));
+        f.asset="heating_endstation_big";assert(!a->visible(&f,a->userData));
+        heating=*a;
+        ++actions;
+        return 1;
+    };
+    api.registerSatietyPanel=[](const wchar_t* (*value)(double,void*),void* data){
+        assert(!wcscmp(value(71.44,data),L"71%"));
+        assert(!wcscmp(value(100,data),L"100%"));
+        assert(!wcscmp(value(-1,data),L"--"));
+        ++panels;
+        return 1;
+    };
     api.structSize=available&&legacy?unsigned(offsetof(TsmVanillaUIExtenderApi,registerBuildingSectionAt)):sizeof(api);
     return available?&api:nullptr;
 }
@@ -62,11 +96,18 @@ int main(){
         for(auto& place:places)place={};
         if(pass==1)assert(registry.add(&dam));
         legacy=pass==0;
-        registered=0;
+        registered=panels=actions=0;
         assert(!start());
-        assert(registered==(legacy?2:6));
+        assert(registered==(legacy?2:7));
+        assert(actions==(legacy?0:1));
+        assert(panels==(legacy?0:1));
         auto& plant=sections[0];
         auto& details=sections[1];
+        if(!legacy){
+            const auto& top=sections[2];
+            assert(!strcmp(top.id,"vue_demo.top")&&!wcscmp(top.title,L"Demo - Top"));
+            assert(top.order<details.order&&!top.visible);
+        }
         assert(plant.order>100&&details.order<100&&!details.visible&&plant.visible);
         TsmBuildingFrame frame{};
         frame.x=100;frame.y=50;frame.scale=1;frame.print=printLine;
@@ -80,8 +121,14 @@ int main(){
         for(auto asset:{"heating_plant_small","heating_plant_big"}){
             frame.asset=asset;
             lines=0;
+            if(!legacy){
+                heating.click(&frame,heating.userData);
+                ++expectedClicks;
+            }
+            displayedClicks=~0u;
             assert(plant.visible(&frame,nullptr)&&plant.draw(&frame,nullptr)==75&&lines==3);
             lines=0;
+            assert(displayedClicks==expectedClicks);
             assert(details.draw(&frame,nullptr)==50&&lines==2);
         }
         puts("PASS building section order, plant filter and variable row heights");
@@ -91,7 +138,15 @@ int main(){
             auto& p=places[i];
             assert(p.entries.count==1);
             auto& a=p.entries.actions[0];
-            assert(a.click&&a.context&&a.key[9]=="evlormgs"[i]);
+            assert(a.click&&a.context&&a.key[9]=="evlorm"[i]);
+            assert(bool(a.draw)==(!legacy&&i!=VUE_MINIMAP));
+            if(a.draw){
+                TsmPlaceFrame body{};
+                body.x=112;body.y=50;body.scale=1;body.print=printLine;
+                lines=0;
+                a.draw(&body,a.context);
+                assert(lines==3);
+            }
             char file[128];
             sprintf_s(file,"editor/maintab_%s.png",a.key);
             assert(GetFileAttributesA(file)!=INVALID_FILE_ATTRIBUTES);
@@ -101,6 +156,7 @@ int main(){
             assert(p.add(i,&next)==(i!=VUE_MINIMAP));
             p.seal();
             assert(!strcmp(p.entries.actions[0].key,"other")&&!p.add(i,&next));
+            if(i>=VUE_VEHICLES&&i<=VUE_REPLACEMENT)continue;
             for(float scale:{.75f,1.f,1.5f}){
                 auto r=menu::cell(i,0,800*scale,50*scale,55*scale,scale);
                 auto s=menu::cell(i,1,800*scale,50*scale,55*scale,scale);
@@ -159,5 +215,5 @@ int main(){
             assert(GetFileAttributesA(icon)!=INVALID_FILE_ATTRIBUTES);
         }
     }
-    puts("PASS demo DLL, five native targets, missing service, both Dam orders and new category, two sections, five level 3 choices, two sidebar actions, eight UI locations and all icon paths");
+    puts("PASS demo DLL, five native targets, missing service, both Dam orders and new category, two sections, five level 3 choices, two sidebar actions, six UI locations and all icon paths");
 }

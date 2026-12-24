@@ -3,8 +3,13 @@ struct Pass {
     Byte* window{};
     void* context{};
     float* cursor{};
+    float panelX{};
     bool done[32]{};
     bool shared{};
+    bool storageSeen{};
+    bool directionSeen[2]{};
+    unsigned listReturn{};
+    float listX{};
 };
 thread_local Pass pass;
 bool visibleCpp(Section& s,const TsmBuildingFrame& f){

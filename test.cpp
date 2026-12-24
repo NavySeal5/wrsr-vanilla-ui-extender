@@ -248,8 +248,17 @@ void choiceTests(){
     assert(!r.attach("group",choices,3,push));
     parent.id="second";assert(!r.add(&parent));
     parent.id="direct";parent.itemOrder=1;assert(r.add(&parent));
-    r.seal();
     for(int pass=0;pass<2;++pass){
+        r.beginMenu();
+        for(int i=0;i<r.count;++i){
+            assert(!r.buttons[i].tool.texture);
+            r.buttons[i].tool.texture=&r;
+        }
+        for(int i=0;i<r.used;++i){
+            assert(!r.choices[i].tool.texture);
+            r.choices[i].tool.texture=&r;
+        }
+        assert(!strcmp(r.choices[0].tool.icon,"gui/first.png"));
         Item direct{},group{};
         r.bindButton(direct,r.buttons[0],7,1,bind);
         assert(direct.choices.end-direct.choices.begin==8&&first[0]==direct.tool);

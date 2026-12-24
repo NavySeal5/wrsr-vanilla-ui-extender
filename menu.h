@@ -12,7 +12,9 @@ namespace menu {
 // save data owns this command. The game owns both levels of menu vectors.
 struct alignas(8) Tool {
     char name[64]{};
-    unsigned char reserved[0xb5-64]{};
+    unsigned char reserved[0x58-64]{};
+    void* texture{};
+    unsigned char padding[0xb5-0x60]{};
     char icon[0x200]{};
     unsigned char flags[0x1b]{};
 };
@@ -22,7 +24,7 @@ struct Item {
     List choices{};
     int group{},flags{},extra=-1;
 };
-static_assert(sizeof(Tool)==0x2d0&&offsetof(Tool,icon)==0xb5);
+static_assert(sizeof(Tool)==0x2d0&&offsetof(Tool,texture)==0x58&&offsetof(Tool,icon)==0xb5);
 static_assert(sizeof(Item)==0x30&&offsetof(Item,choices)==8);
 using Bind=void(*)(Item*,Tool*,int,int);
 using Append=void(*)(List*,Item*);
@@ -153,6 +155,13 @@ struct Registry {
         b.sectionOrder=p->sectionOrder;b.itemOrder=p->itemOrder;
         b.click=p->onClick;b.context=p->userData;
         return true;
+    }
+    void beginMenu(){
+        seal();
+        // The game owns these textures. Draw at RVA 0x3A15A0 loads the
+        // icon only when the pointer is null. Tools survive world reloads.
+        for(int i=0;i<count;++i)buttons[i].tool.texture=nullptr;
+        for(int i=0;i<used;++i)choices[i].tool.texture=nullptr;
     }
     void seal(){
         if(sealed)return;

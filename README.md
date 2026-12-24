@@ -1,4 +1,4 @@
-# Vanilla UI Extender 1.7.0
+# Vanilla UI Extender 1.15.0
 
 Vanilla UI Extender adds [extra buttons](#extra-buttons), [left sidebar actions](SIDEBAR.md), construction categories, sections and buttons in Workers & Resources 1.2.0.9.
 It uses TesmioLoader API 4. Build with Visual Studio 2022 and PowerShell.
@@ -19,6 +19,17 @@ Keep only one provider active. The service identifier stays `Tesmio.BuildMenu`
 at version 1 for existing plugins. Older source code can include the
 compatibility header `buildmenu_api.h` alongside `vanilla_ui_extender_api.h`.
 
+The optional demo adds a live satiety panel to the right of happiness. See [Top bar](TOP_BAR.md).
+
+## Speed buttons
+
+Custom Time 0.2.0 can add 5x and 10x to the right of the fast button.
+Install both DLLs and restart the game. The weather and population panels move
+to the right. At large UI scales, the extender reduces the space between indicators.
+See [Top bar](TOP_BAR.md) for the API, layout limits and custom panel investigation.
+Set the optional `icon` field on `TsmSpeedButton` to provide a
+`media_soviet` PNG path; see [Top bar](TOP_BAR.md).
+
 ## Plugin authors
 
 Include vanilla_ui_extender_api.h. In TsmPluginStart check that TsmHost covers consume.
@@ -36,6 +47,42 @@ Register only during startup. The limit is 64 custom buttons and 128 total items
 Test in a disposable republic. Check Water and Sewage, click each custom button,
 then reload and check for duplicates. Test both plugin load orders. Other plugins
 that patch the same native functions directly can prevent registration.
+
+## Main menu
+
+Use this code in TsmPluginStart after you get the service pointer.
+Supply a callback of type `void openSettings(void*)`. Queue the work and return.
+
+```cpp
+if (api && api->structSize >= offsetof(TsmVanillaUIExtenderApi, registerMainMenuAction)
+                             + sizeof(api->registerMainMenuAction)
+        && api->registerMainMenuAction) {
+    TsmMainMenuAction item{sizeof(item), "my_mod_settings", L"Mod settings",
+                           VUE_MAIN_BEFORE_EXIT, 10, openSettings, nullptr};
+    if (!api->registerMainMenuAction(&item))
+        host->log("Cannot add Mod settings to the main menu");
+}
+```
+
+The example puts Mod settings just above Exit on the title screen.
+The game can add an optional first row. The Exit position follows this change.
+
+| Position | Result |
+| --- | --- |
+| `VUE_MAIN_TOP` or 0 | Before the first standard entry |
+| 1 to 30 | After this many standard entries, or at the end if the list is shorter |
+| `VUE_MAIN_BEFORE_EXIT` | Before the last standard entry (Exit) |
+| `VUE_MAIN_END` | After all standard entries |
+
+Entries at the same position use the order and ID rules below.
+Rebuild 1.9 main menu plugins with the new position field.
+Main menu entries call actions directly. The API does not support nested main menus.
+
+No icon is necessary. Use a unique ID with lowercase ASCII letters, digits
+and underscores. The ID and title limits are 63 bytes and 63 UTF-16 code
+units respectively. Keep titles short. Lower orders come first. IDs break ties.
+All plugins share a limit of 16 extra entries. If the total exceeds 30 rows,
+the extender skips all extra entries and writes a message to the log.
 
 ## Existing game sections
 
@@ -144,9 +191,36 @@ Both paths at 0x9BF50 and 0x9BFDD use the existing selection hook.
 
 ## Extra buttons
 
-Use `registerPlaceAction` in plugin Start. Version 1.5 adds this function
-at the end of the service table. Check the table size before use.
-The active game tab stays selected. Your callback supplies the action or window.
+Use `registerPlaceTab` in plugin Start for Economy and trade, List of vehicles
+and buildings, List of lines (since 1.10.1), Automatic vehicle replacement and Overlays. Version 1.8 adds
+this function. The game keeps its previous filter. When the player selects
+your tab, the game keeps the full tab row in place. Your content replaces
+only the section below the row. Select any game tab to see its controls.
+
+```cpp
+void drawReport(const TsmPlaceFrame* f,void* data){
+    f->print(f->manager,f->font,f->x,f->y,0xff222222u,L"%ls",
+             static_cast<const wchar_t*>(data));
+}
+
+// In TsmPluginStart
+static wchar_t report[]=L"Vehicle report";
+TsmPlaceTab tab{sizeof(tab),"example_report",L"Report",10,drawReport,report};
+if (api && api->structSize >= offsetof(TsmVanillaUIExtenderApi,registerPlaceTab)
+        + sizeof(api->registerPlaceTab) && api->registerPlaceTab) {
+    int accepted = api->registerPlaceTab(VUE_VEHICLES,&tab);
+}
+```
+
+The extender calls `draw` each frame while the tab is active. Use the frame
+only during that call. Keep `userData` valid for the life of the plugin.
+Draw inside the rectangle at `x, y` with the supplied `width` and `height`.
+These values are in pixels. Multiply your own offsets by `scale`. The
+extender does not clip or scroll your content. Tabs and actions share the
+same icon files, ID rules and slot limits.
+
+Use `registerPlaceAction` for a single click, including Minimap.
+This function remains available to plugins that use version 1.5 or later.
 
 | Location | Value | Demo icon |
 | --- | --- | --- |
@@ -156,8 +230,6 @@ The active game tab stays selected. Your callback supplies the action or window.
 | Overlays | VUE_OVERLAYS | O |
 | Automatic vehicle replacement | VUE_REPLACEMENT | R |
 | Minimap resource column | VUE_MINIMAP | M |
-| Grid and view controls | VUE_VIEW | G |
-| Construction settings, open or closed | VUE_BUILD_SETTINGS | S |
 
 ```cpp
 TsmSidebarAction action{sizeof(action), "example_report", L"Report", 10, openReport, nullptr};
@@ -173,11 +245,29 @@ Use 1 to 63 characters for each ID and title. Keep callbacks and contexts
 available until exit. A return value of zero indicates rejection.
 The lowest order comes first. The ID determines the order for equal values.
 
-The minimap has two slots. Each other location accepts four buttons.
-The first two Economy buttons use the space after the tabs. Other panel
-buttons extend the row past the right edge to clear the game controls.
-Buttons outside the screen width are hidden. The two toolbars extend to the left.
+The minimap has two slots. Lines has three. Other locations accept four buttons.
+The first two Economy buttons use the space after the tabs. The next two
+use the title strip. Vehicles, Lines, Overlays and Replacement use the
+[game's icon rows](SIDEBAR.md#panel-controls). Vehicle modes that show
+only the first six tabs also hide the extra buttons.
+Older plugins that request location 6 or 7 get a return value of zero.
 Test with your UI scale before release.
+
+## Building action buttons
+
+Version 1.13 adds `registerBuildingAction` at the end of the service table.
+Check the table size and the function pointer before use. See [demo.cpp](demo.cpp).
+Register up to eight actions across all mods before the game loads UI textures.
+Supply a unique ID of 1 to 63 lowercase ASCII letters, digits or underscores.
+Install the icon as `media_soviet/editor/maintab_<id>.png`.
+Supply a tooltip of 1 to 95 wide characters and a click callback.
+
+The extender copies the ID and tooltip. Keep the callbacks and user data
+valid while the mod is active. Use the frame only during the callback.
+Return a nonzero value from `visible` to show the action. A null filter
+accepts all completed buildings that use the standard action row.
+Buttons follow the native actions in ascending order, then by ID.
+Open **…** for actions after the first eleven.
 
 ## Native building sections
 
@@ -218,7 +308,21 @@ reopen. State expires after three seconds away or on building change.
 Do not pass exceptions across the DLL boundary. A negative or nonfinite
 height disables that section. The service updates the native scroll area.
 
-## Building section placement in 1.7
+Since 1.15, use `inClickArea` in the frame to test the mouse. Do not compare a
+raw mouse position with your drawing coordinates. That is wrong in a scrolled
+panel, because the game draws the content with an offset. Give the rectangle in
+the same coordinates as the drawing. The result includes scroll, the visible
+area and the window input state. It does not consume the press. Your mod must
+still handle the press. The pointer is null if the extender cannot read the mouse.
+
+```cpp
+bool overButton(const TsmBuildingFrame* f) {
+    return f->inClickArea && f->inClickArea(f, f->x + 12 * f->scale, f->y,
+                                            80 * f->scale, 25 * f->scale);
+}
+```
+
+## Building section placement
 
 Use the existing TsmBuildingSection descriptor. Register each ID once.
 The original registerBuildingSection function still selects the bottom group.
@@ -234,14 +338,51 @@ bool afterStorage(const TsmVanillaUIExtenderApi* api, const TsmBuildingSection* 
 
 | Placement | Anchor | Position |
 | --- | --- | --- |
-| VUE_TOP | nullptr | Before the first ordinary storage block or the start of the shared section list |
+| VUE_TOP | nullptr | Before the first supported section, including Storage |
 | VUE_BEFORE | Name or section ID | Immediately before the anchor |
 | VUE_AFTER | Name or section ID | Immediately after the anchor |
 | VUE_BOTTOM | nullptr | After the shared native layout |
 
-The building title and building-specific controls can precede VUE_TOP.
-Use `storage` for the first ordinary storage block, `electricity` for the
-power block and `water_sewage` for the combined water and sewage block.
+The building title and building-specific controls can precede `VUE_TOP`.
+Use `VUE_TOP` alone to put a section above Workers, Mechanisms, assignments,
+thresholds and Storage. The extender checks the first heading even when
+no mod names that section as an anchor.
+The generic `storage` anchor uses the missing anchor policy for
+`VUE_BEFORE` on indexed stores. Use `storage_input` or `storage_output`
+to insert a section above a supported indexed heading.
+
+Use these native names with `registerBuildingSectionAt`. The table shows
+the usual order in a completed building window. The available sections
+and their order depend on the building type.
+
+| Anchor | Native section |
+| --- | --- |
+| `workers` | Current worker count, limit controls and worker list |
+| `mechanisms` | Mechanism count and list |
+| `resource_assignments` | Resource and worker sources, including the office building management variant |
+| `distribution_thresholds` | Source and destination thresholds together in distribution and forklift offices |
+| `storage` | First ordinary storage block |
+| `storage_input` | First ordinary store marked for import |
+| `storage_output` | First ordinary store marked for export only |
+| `building_assignments` | Assigned buildings, construction sites, demolition sites or fields |
+| `distribution_offices` | Assigned distribution offices |
+| `maintenance` | Building maintenance |
+| `garbage` | Internal garbage container stand, including all its stores |
+| `electricity` | Power |
+| `water_sewage` | Water and sewage |
+| `related_vehicles` | All related vehicles and related lines together |
+
+Each direction has an independent position. A store with both flags
+uses `storage_input`. A store with neither flag has no direction.
+The internal garbage stand has its own anchor. The worker anchor excludes
+engineers. The mechanism anchor excludes other vehicle lists.
+
+Use `VUE_BEFORE` or `VUE_AFTER` for the complete block. For example,
+`VUE_AFTER` with `related_vehicles` puts the section below both lists.
+Use `distribution_thresholds` in the office window. Use `distribution_offices`
+in a building window to select the list of offices that serve that building.
+The [building layout notes](BUILDING-LAYOUT.md) give the verified addresses.
+
 The names `water` and `sewage` select the same block. Use the exact ID of a
 mod section, such as `mbf.modules`, to place a section next to it.
 The service accepts forward references and rejects cycles. Sections at

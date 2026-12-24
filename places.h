@@ -5,9 +5,11 @@ namespace menu {
 struct Place {
     Sidebar entries{};
     void* textures[16]{};
-    bool add(int target,const TsmSidebarAction* action){
+    bool add(int target,const TsmSidebarAction* action,decltype(Action::draw) draw=nullptr){
         // The resource strip has two empty cells between bauxite and text.
-        return entries.count<(target==VUE_MINIMAP?2:4)&&entries.add(action);
+        // Lines has five native tabs. The ninth would wrap onto the filters.
+        int limit=target==VUE_MINIMAP?2:(target==VUE_LINES?3:4);
+        return entries.count<limit&&entries.add(action,draw);
     }
     void seal(){
         auto& s=entries;
@@ -33,18 +35,16 @@ struct Cell {
         return px>=x&&py>=y&&px<x+size&&py<y+size;
     }
 };
-// Panel origin is the right edge and the bottom of the title strip.
-// Other origins are the top left of a native icon.
+// Panel origin is the right edge and the game's title reference line.
 inline Cell cell(int target,int index,float x,float y,float width,float scale){
     float i=float(index);
     if(target==VUE_MINIMAP)
         return {x+.06f*width,y+(1.06f+i)*width,.88f*width};
-    if(target>=VUE_VIEW)
-        return {x-(72+48*i)*scale,y,40*scale};
-    if(target==VUE_ECONOMY&&index<2)
+    if(target!=VUE_ECONOMY)return {};
+    if(index<2)
         return {x-(140-64*i)*scale,y+15*scale,56*scale};
-    if(target==VUE_ECONOMY)i-=2;
-    // Keep the filters and native tab hit boxes intact on full rows.
-    return {x+(4+56*i)*scale,y+15*scale,52*scale};
+    // Reserve the last 38 units for the close button.
+    i-=2;
+    return {x-(64+29*i)*scale,y-25*scale,26*scale};
 }
 }

@@ -19,13 +19,15 @@ struct Action {
     int order{};
     void (*click)(void*){};
     void* context{};
+    decltype(TsmPlaceTab::draw) draw{};
+    int mainPosition=VUE_MAIN_END;
 };
 struct Sidebar {
     Action actions[16]{};
     int count{};
     bool sealed{};
-    bool add(const TsmSidebarAction* p){
-        if(!p||p->structSize<sizeof(*p)||sealed||count==16||!p->onClick||
+    bool add(const TsmSidebarAction* p,decltype(Action::draw) draw=nullptr){
+        if(!p||p->structSize<sizeof(*p)||sealed||count==16||(!p->onClick&&!draw)||
            !p->id||!*p->id||strlen(p->id)>=64||!p->title||!*p->title||
            wcslen(p->title)>=64)return false;
         for(auto c=p->id;*c;++c)
@@ -34,19 +36,22 @@ struct Sidebar {
         auto& a=actions[count++];
         strcpy_s(a.key,p->id);
         wcscpy_s(a.title,p->title);
-        a.order=p->order;a.click=p->onClick;a.context=p->userData;
+        a.order=p->order;a.click=p->onClick;a.draw=draw;a.context=p->userData;
         return true;
     }
     Action* find(int title){
         return sealed&&title>=sidebarBase&&title<sidebarBase+count?actions+(title-sidebarBase):nullptr;
     }
-    int append(List& list,PushTab push){
+    void sortAndSeal(){
         if(!sealed){
             std::sort(actions,actions+count,[](const Action& a,const Action& b){
                 return a.order!=b.order?a.order<b.order:strcmp(a.key,b.key)<0;
             });
             sealed=true;
         }
+    }
+    int append(List& list,PushTab push){
+        sortAndSeal();
         if(!list.begin||list.begin%alignof(Tab)||list.end<=list.begin||list.end>list.limit||
            (list.end-list.begin)%sizeof(Tab)||list.end-list.begin>128*sizeof(Tab))return -1;
         int n=int((list.end-list.begin)/sizeof(Tab));

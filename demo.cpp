@@ -64,8 +64,6 @@ Example places[]={
     {"vue_demo_o",nullptr,L"Overlays",0,10,nullptr,L"O   Overlays\n\nThis button runs a mod action."},
     {"vue_demo_r",nullptr,L"Automatic vehicle replacement",0,10,nullptr,L"R   Automatic vehicle replacement\n\nThis button runs a mod action."},
     {"vue_demo_m",nullptr,L"Minimap",0,10,nullptr,L"M   Minimap\n\nThis button runs a mod action."},
-    {"vue_demo_g",nullptr,L"Grid and view tools",0,10,nullptr,L"G   Grid and view tools\n\nThis button runs a mod action."},
-    {"vue_demo_s",nullptr,L"Construction settings",0,10,nullptr,L"S   Construction settings\n\nThis button runs a mod action."},
 };
 static_assert(sizeof(places)/sizeof(places[0])==VUE_PLACE_COUNT);
 struct SectionText {
@@ -98,15 +96,27 @@ float buildingDetails(const TsmBuildingFrame* f,void*){
 int heatingPlant(const TsmBuildingFrame* f,void*){
     return !strcmp(f->asset,"heating_plant_small")||!strcmp(f->asset,"heating_plant_big");
 }
+// Count all heating button clicks since game start. Never block the UI thread.
+unsigned heatingClicks{};
 float plantDetails(const TsmBuildingFrame* f,void*){
     SectionText text{f};
-    text.line(!strcmp(f->asset,"heating_plant_small")?L"Small heating plant":L"Large heating plant");
     wchar_t buffer[96]{};
+    swprintf_s(buffer,L"%ls heating plant   H clicks this session: %u",
+               !strcmp(f->asset,"heating_plant_small")?L"Small":L"Large",heatingClicks);
+    text.line(buffer);
     swprintf_s(buffer,L"Map X   %.1f",double(f->mapX));
     text.line(buffer);
     swprintf_s(buffer,L"Map Z   %.1f",double(f->mapZ));
     text.line(buffer);
     return text.height;
+}
+void drawReport(const TsmPlaceFrame* f,void* data){
+    auto& e=*static_cast<Example*>(data);
+    f->print(f->manager,f->font,f->x,f->y,0xff990000u,L"%ls",e.title);
+    f->print(f->manager,f->font,f->x,f->y+25*f->scale,0xff222222u,L"%ls",
+        L"This tab belongs to Vanilla UI Extender Demo.");
+    f->print(f->manager,f->font,f->x,f->y+50*f->scale,0xff222222u,L"%ls",
+        L"Select any tab above to change the view.");
 }
 float placementNote(const TsmBuildingFrame* f,void* data){
     SectionText text{f};
@@ -137,7 +147,7 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->log||!h->consume)return 1;
     host=h;
     info->name="Vanilla UI Extender Demo";
-    info->version="1.7.0";
+    info->version="1.13.2";
     return 0;
 }
 extern "C" __declspec(dllexport) int TsmPluginStart(){
@@ -145,6 +155,32 @@ extern "C" __declspec(dllexport) int TsmPluginStart(){
     if(!api||api->structSize<offsetof(TsmVanillaUIExtenderApi,registerBuildingSection)||!api->registerItem||!api->registerNative||!api->registerCategoryItem||!api->registerSidebarAction||!api->registerChoices||!api->registerPlaceAction){
         host->log("Vanilla UI Extender Demo needs Vanilla UI Extender 1.5. Enable VanillaUIExtender.dll and restart.");
         return 0;
+    }
+    if(api->structSize>=offsetof(TsmVanillaUIExtenderApi,registerBuildingAction)+sizeof(api->registerBuildingAction)
+       &&api->registerBuildingAction){
+        const TsmBuildingAction action{sizeof(action),"vue_demo_h",L"Demo - Heating plant",100,heatingPlant,
+            [](const TsmBuildingFrame* f,void*){
+                ++heatingClicks;
+                host->log("Vanilla UI Extender Demo heating action %s count=%u",f->asset,heatingClicks);
+            },nullptr};
+        if(!api->registerBuildingAction(&action))host->log("Vanilla UI Extender Demo heating action rejected");
+    }
+    if(api->structSize>=offsetof(TsmVanillaUIExtenderApi,registerSatietyPanel)+sizeof(api->registerSatietyPanel)
+       &&api->registerSatietyPanel){
+        auto satiety=[](double percent,void*)->const wchar_t*{
+            static thread_local wchar_t text[5];
+            if(!(percent>=0&&percent<=100))return L"--";
+            swprintf_s(text,L"%.0f%%",percent);
+            return text;
+        };
+        if(!api->registerSatietyPanel(satiety,nullptr))host->log("Vanilla UI Extender Demo satiety panel rejected");
+    }
+    if(api->structSize>=offsetof(TsmVanillaUIExtenderApi,registerMainMenuAction)+sizeof(api->registerMainMenuAction)
+       &&api->registerMainMenuAction){
+        static Example entry{"vue_demo_main",nullptr,L"UI Extender Demo",0,10,nullptr,
+                             L"You opened this dialog from the main menu."};
+        TsmMainMenuAction action{sizeof(action),entry.id,entry.title,VUE_MAIN_BEFORE_EXIT,entry.order,clicked,&entry};
+        if(!api->registerMainMenuAction(&action))host->log("Vanilla UI Extender Demo main menu entry rejected");
     }
     if(api->structSize>=offsetof(TsmVanillaUIExtenderApi,registerBuildingSection)+sizeof(api->registerBuildingSection)
        &&api->registerBuildingSection){
@@ -163,13 +199,14 @@ extern "C" __declspec(dllexport) int TsmPluginStart(){
             place(sections[1],VUE_TOP,nullptr,VUE_SKIP);
             struct Marker {const char* id;const wchar_t* title;int pos;const char* anchor;wchar_t text[64];};
             static Marker markers[]={
+                {"vue_demo.top",L"Demo - Top",VUE_TOP,nullptr,L"Start of the section list"},
                 {"vue_demo.end",L"Demo - Bottom",VUE_BOTTOM,nullptr,L"End of the section list"},
                 {"vue_demo.stores",L"Demo - After storage",VUE_AFTER,"storage",L"First storage block above"},
                 {"vue_demo.power",L"Demo - After electricity",VUE_AFTER,"electricity",L"Power information above"},
                 {"vue_demo.water",L"Demo - Before water",VUE_BEFORE,"water_sewage",L"Water and sewage below"}
             };
             for(auto& m:markers){
-                TsmBuildingSection s{sizeof(s),m.id,m.title,1000,nullptr,placementNote,m.text};
+                TsmBuildingSection s{sizeof(s),m.id,m.title,m.pos==VUE_TOP?0:1000,nullptr,placementNote,m.text};
                 place(s,m.pos,m.anchor,VUE_SKIP);
             }
         }else for(const auto& section:sections)
@@ -178,6 +215,12 @@ extern "C" __declspec(dllexport) int TsmPluginStart(){
     }else host->log("Vanilla UI Extender Demo needs version 1.6 for building sections.");
     for(int i=0;i<VUE_PLACE_COUNT;++i){
         auto& e=places[i];
+        if(i!=VUE_MINIMAP&&
+           api->structSize>=offsetof(TsmVanillaUIExtenderApi,registerPlaceTab)+sizeof(api->registerPlaceTab)&&api->registerPlaceTab){
+            TsmPlaceTab tab{sizeof(tab),e.id,e.title,e.order,drawReport,&e};
+            if(!api->registerPlaceTab(i,&tab))host->log("Vanilla UI Extender Demo rejected tab %s",e.id);
+            continue;
+        }
         TsmSidebarAction action{sizeof(action),e.id,e.title,e.order,clicked,&e};
         if(!api->registerPlaceAction(i,&action))host->log("Vanilla UI Extender Demo rejected %s",e.id);
     }

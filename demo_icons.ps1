@@ -40,7 +40,7 @@ $letters=[Drawing.Font]::new('Arial',60,[Drawing.FontStyle]::Bold,[Drawing.Graph
 $center=[Drawing.StringFormat]::new()
 $center.Alignment=$center.LineAlignment=[Drawing.StringAlignment]::Center
 try {
-    foreach($key in 'a','b','e','v','l','o','r','m','g','s'){
+    foreach($key in 'a','b','e','v','l','o','r','m','h'){
         $icon=[Drawing.Bitmap]::new(96,96)
         $canvas=[Drawing.Graphics]::FromImage($icon)
         try {

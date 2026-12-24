@@ -70,6 +70,27 @@ plugin hooks in the chain. For a registered action, the service checks the
 game input block and uses GetMouseLeftPressAOff to consume one press.
 The editor handler remains unchanged.
 
+## Panel controls
+
+The following addresses apply to Steam build 26953348. The addresses
+are relative to SOVIET64.exe. The table comes from the game files.
+
+| Panel | Game function | Hit test | Control data |
+| --- | --- | --- | --- |
+| Vehicles | 0x36C200 | 0x36C456 | 80-byte child records at Tab + 0x48 |
+| Lines | 0x377700 | 0x37797B | Same format. The row wraps after eight icons. |
+| Overlays | 0x4C7760 | 0x4C7A39 | 11 texture pointers at 0xA2A8A8 |
+| Replacement | 0x63A420 | 0x63A646 | 72-byte records, count at +8, final texture at +0xD0 |
+
+Vehicles and Lines use a temporary copy of the active child list.
+Replacement adds entries after the game draws its special tab at 0x63A79D.
+The extender restores the original lists before it calls a mod action.
+Overlays uses a larger table for the loop at 0x4C797B through 0x4C7B2A.
+The extender copies the game textures into that table on each call.
+The game sets the icon positions. The extender scales a full row to fit.
+The game checks the pointer position. A hit on an extra icon goes to
+the mod callback because the game selection code requires a valid filter.
+
 ## Verification
 
 The local tests use simulated tab records and mouse input. Check in a

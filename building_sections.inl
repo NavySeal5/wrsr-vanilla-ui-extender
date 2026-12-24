@@ -36,7 +36,13 @@ const char* canonical(const char* name){
     if(!strcmp(name,"water")||!strcmp(name,"sewage"))return "water_sewage";
     return name;
 }
+constexpr const char* sharedNames[]{"distribution_offices","maintenance","garbage","related_vehicles"};
+constexpr const char* assignmentNames[]{"building_assignments","resource_assignments","distribution_thresholds"};
+constexpr const char* listNames[]{"workers","mechanisms","storage_input","storage_output"};
 bool native(const char* id){
+    for(auto name:listNames)if(!strcmp(name,id))return true;
+    for(auto name:assignmentNames)if(!strcmp(name,id))return true;
+    for(auto name:sharedNames)if(!strcmp(name,id))return true;
     return !strcmp(id,"storage")||!strcmp(id,"electricity")||!strcmp(canonical(id),"water_sewage");
 }
 bool add(const TsmBuildingSection* p,int placement=VUE_BOTTOM,const char* anchor=nullptr,int missing=VUE_FALLBACK_BOTTOM){
@@ -106,26 +112,72 @@ void guarded(Section& s,const TsmBuildingFrame& f,float* cursor,ULONGLONG now){
     __try{checked(s,f,cursor,now);}
     __except(host->faultFilter(s.id,GetExceptionInformation())){disable(s);}
 }
-#include "section_positions.inl"
-void append(void* context,Byte* window,const float* x,float* y,int placement,const char* anchor){
-    sealed=true;
-    if(!window||!context||!x||!y||!host->readablePtr(window,0x698)||read<int>(window+0x248)!=0)return;
-    auto site=read<const Byte*>(window+0x240);
-    if(!site||!host->readablePtr(site,0x608)||read<float>(site+0x604)!=1)return;
-    auto def=read<const Byte*>(site+0x318);
-    if(!def||!host->readablePtr(def,0x36c))return;
+// The game draws scrolled window content with a GPU clip offset. A raw mouse point
+// does not match the image. This is the correction of C3D_PANEL2D::Collision.
+struct Clip {float top,bottom,offset,zoom,zoomCentreY;};
+bool unclip(Clip c,Point3& mouse){
+    for(float v:{c.top,c.bottom,c.offset,c.zoom,c.zoomCentreY,mouse.x,mouse.y})
+        if(!std::isfinite(v))return false;
+    if(c.zoom>1){
+        c.top=(c.top-c.zoomCentreY)/c.zoom+c.zoomCentreY;
+        c.bottom=(c.bottom-c.zoomCentreY)/c.zoom+c.zoomCentreY;
+        c.offset/=c.zoom;
+    }
+    if(mouse.y<c.top||mouse.y>c.bottom)return false;
+    mouse.y-=c.offset;
+    return true;
+}
+Chain pointer;
+void bindPointer(){
+    static const bool bound=verifiedModules()&&
+        pointer.resolve("?GetMouseSolid@C3D_INPUT@@QEAA?AVC3DVECTOR3@@XZ",0x7cc80,0x8b1908,"pointer");
+    if(!bound){
+        pointer.slot=nullptr;
+        host->log("Vanilla UI Extender pointer unavailable. Building frames have no click test.");
+    }
+}
+int inClickArea(const TsmBuildingFrame* f,float x,float y,float width,float height){
+    if(!f||!f->window||!pointer.slot||!std::isfinite(x)||!std::isfinite(y)||
+       !std::isfinite(width)||!std::isfinite(height)||!(width>0&&height>0))return 0;
+    auto window=static_cast<const Byte*>(f->window);
+    if(!host->readablePtr(window,0x21)||!window[0x20])return 0;
+    auto get=reinterpret_cast<MousePosition>(pointer.get());
+    if(!get)return 0;
     auto b=host->exeBase;
-    TsmBuildingFrame f{};
+    Point3 mouse{};
+    get(b+0xa9ec50,&mouse);
+    auto panel=b+0xa08070;
+    if(!host->readablePtr(panel+0x6734,0x6750-0x6734))return 0;
+    Clip clip{read<float>(panel+0x6740),read<float>(panel+0x6744),read<float>(panel+0x674c),
+              read<float>(panel+0x673c),read<float>(panel+0x6734)};
+    return unclip(clip,mouse)&&mouse.x>=x&&mouse.x<x+width&&mouse.y>=y&&mouse.y<y+height;
+}
+#include "section_positions.inl"
+bool makeFrame(TsmBuildingFrame& f,void* context,Byte* window,const float* x,const float* y){
+    if(!window||!context||!x||!y||!host->readablePtr(window,0x698)||read<int>(window+0x248)!=0)return false;
+    auto site=read<const Byte*>(window+0x240);
+    if(!site||!host->readablePtr(site,0x608)||read<float>(site+0x604)!=1)return false;
+    auto def=read<const Byte*>(site+0x318);
+    if(!def||!host->readablePtr(def,0x36c))return false;
+    auto b=host->exeBase;
     f.structSize=sizeof f;
     f.asset=reinterpret_cast<const char*>(def);
-    if(strnlen(f.asset,64)==64)return;
+    if(strnlen(f.asset,64)==64)return false;
     f.buildingType=read<unsigned>(def+0x368);
     f.mapX=read<float>(site+0x350);f.mapZ=read<float>(site+0x358);
     f.x=*x;f.scale=read<float>(b+0x9dc08c);
     f.context=context;f.window=window;f.building=site;
     f.manager=b+0x9e0fc0;f.font=read<void*>(b+0x9df338);
     f.print=read<decltype(f.print)>(b+0x8b1920);
-    if(!f.font||!f.print||!std::isfinite(*x)||!std::isfinite(*y)||!(f.scale>=.25f&&f.scale<=4))return;
+    if(!f.font||!f.print||!std::isfinite(*x)||!std::isfinite(*y)||!(f.scale>=.25f&&f.scale<=4))return false;
+    f.y=*y;
+    f.inClickArea=pointer.slot?inClickArea:nullptr;
+    return true;
+}
+void append(void* context,Byte* window,const float* x,float* y,int placement,const char* anchor){
+    sealed=true;
+    TsmBuildingFrame f{};
+    if(!makeFrame(f,context,window,x,y))return;
     emit(f,y,placement,anchor);
 }
 #include "section_routes.inl"
@@ -139,6 +191,7 @@ bool install(){
        !matches(host->exeModule,"3eb4649c01c6a4e01f86ace3bd8135d6359ec3774cf93e17ab69c0f1b65e6d28")||
        memcmp(b+0x72ac60,entry,sizeof entry)||memcmp(b+0x72aaf0,button,sizeof button)||
        memcmp(b+0x45c20,end,sizeof end)||!known(read<void*>(b+0x8b1920),"building text"))return false;
+    bindPointer();
     toggle=reinterpret_cast<Toggle>(b+0x72aaf0);
     boundary=reinterpret_cast<Boundary>(b+0x45c20);
     return host->installInlineHook(b+0x72ac60,reinterpret_cast<void*>(layout),&previous,entry,
@@ -153,7 +206,7 @@ int registerBuildingSectionAt(const TsmBuildingSection* p,int placement,const ch
         host->log("Vanilla UI Extender building layout unavailable. Check game version and layout hooks.");
         return 0;
     }
-    if(placement!=VUE_BOTTOM)building::installRoutes();
+    if(placement!=VUE_BOTTOM)building::installRoutes(placement,building::canonical(anchor));
     host->log("Vanilla UI Extender registered building section %s",p->id);
     return 1;
 }

@@ -18,6 +18,17 @@ typedef struct TsmSidebarAction {
     void (*onClick)(void*);
     void* userData;
 } TsmSidebarAction;
+// Main menu uses the title as a row label. No icon is required.
+typedef struct TsmMainMenuAction {
+    unsigned structSize;
+    const char* id;
+    const wchar_t* title;
+    int position; // VueMainPosition or a zero-based gap in the original list
+    int order;
+    void (*onClick)(void*);
+    void* userData;
+} TsmMainMenuAction;
+enum VueMainPosition { VUE_MAIN_BEFORE_EXIT=-2, VUE_MAIN_END=-1, VUE_MAIN_TOP=0 };
 typedef struct TsmVanillaUIExtenderChoice {
     const char* id;
     const char* icon;
@@ -26,8 +37,24 @@ typedef struct TsmVanillaUIExtenderChoice {
 } TsmVanillaUIExtenderChoice;
 enum VuePlace {
     VUE_ECONOMY, VUE_VEHICLES, VUE_LINES, VUE_OVERLAYS, VUE_REPLACEMENT,
-    VUE_MINIMAP, VUE_VIEW, VUE_BUILD_SETTINGS, VUE_PLACE_COUNT
+    VUE_MINIMAP, VUE_PLACE_COUNT  // IDs 6 and 7 are retired. Do not reuse them.
 };
+// Valid only during draw. All dimensions are in screen pixels.
+typedef struct TsmPlaceFrame {
+    unsigned structSize;
+    int place;
+    float x,y,width,height,scale;
+    void *manager,*font;
+    void (*print)(void*,void*,float,float,unsigned,const wchar_t*,...);
+} TsmPlaceFrame;
+typedef struct TsmPlaceTab {
+    unsigned structSize;
+    const char* id;
+    const wchar_t* title;
+    int order;
+    void (*draw)(const TsmPlaceFrame*,void*);
+    void* userData;
+} TsmPlaceTab;
 // Borrowed for this call only. Coordinates and returned height are in scaled pixels.
 typedef struct TsmBuildingFrame {
     unsigned structSize;
@@ -39,7 +66,20 @@ typedef struct TsmBuildingFrame {
     void *manager, *font;
     void (*print)(void*,void*,float,float,unsigned,const wchar_t*,...);
     unsigned long long expansionId;
+    // Since 1.15. Test the mouse against a rectangle in drawing coordinates. Includes
+    // scroll, visible area and window input state. Does not consume the press.
+    // Null if the pointer binding is unavailable.
+    int (*inClickArea)(const struct TsmBuildingFrame*,float x,float y,float width,float height);
 } TsmBuildingFrame;
+typedef struct TsmBuildingAction {
+    unsigned structSize;
+    const char* id; // Unique ASCII key. Supply editor/maintab_<id>.png.
+    const wchar_t* tooltip;
+    int order;
+    int (*visible)(const TsmBuildingFrame*,void*); // Optional. Completed buildings only.
+    void (*click)(const TsmBuildingFrame*,void*);
+    void* userData;
+} TsmBuildingAction;
 typedef struct TsmBuildingSection {
     unsigned structSize;
     const char* id;
@@ -51,6 +91,15 @@ typedef struct TsmBuildingSection {
 } TsmBuildingSection;
 enum VueSectionPlacement { VUE_BOTTOM, VUE_TOP, VUE_BEFORE, VUE_AFTER };
 enum VueMissingAnchor { VUE_FALLBACK_BOTTOM, VUE_SKIP };
+typedef struct TsmSpeedButton {
+    unsigned structSize;
+    const char* id;
+    unsigned multiplier; // 1..99, displayed as Nx
+    void (*onClick)(void*);
+    int (*isActive)(void*); // Optional
+    void* userData;
+    const char* icon; // Optional PNG path relative to media_soviet.
+} TsmSpeedButton;
 typedef struct TsmVanillaUIExtenderApi {
     unsigned structSize;
     int (*registerItem)(const TsmVanillaUIExtenderItem*);
@@ -73,4 +122,16 @@ typedef struct TsmVanillaUIExtenderApi {
     int (*registerBuildingSection)(const TsmBuildingSection*);
     // Since 1.7. Anchor is a native name or another section ID, null for top/bottom.
     int (*registerBuildingSectionAt)(const TsmBuildingSection*,int placement,const char* anchor,int missing);
+    // Since 1.8. Economy, vehicles, replacement and overlays. Lines since 1.10.1.
+    int (*registerPlaceTab)(int place,const TsmPlaceTab*);
+    // Since 1.10. Title screen only. Check structSize first.
+    int (*registerMainMenuAction)(const TsmMainMenuAction*);
+    // Since 1.11. Register one or two buttons together. All or none.
+    int (*registerSpeedButtons)(const TsmSpeedButton*,unsigned count);
+    // Since 1.12. One read-only panel with the satiety icon. Return up to
+    // four characters. The argument is the native percentage (0..100).
+    int (*registerSatietyPanel)(const wchar_t* (*value)(double,void*),void* data);
+    // Since 1.13. Register before the game loads UI textures.
+    int (*registerBuildingAction)(const TsmBuildingAction*);
+    unsigned speedButtonSize; // Check the array stride before registration.
 } TsmVanillaUIExtenderApi;

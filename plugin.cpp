@@ -5,6 +5,22 @@
 #include <intrin.h>
 #include "tesmio_api.h"
 #include "places.h"
+#include "speed.h"
+struct ListSite {
+    void* entry;
+    unsigned heading,call;
+    unsigned char length,bytes[23];
+};
+static_assert(sizeof(ListSite)==40);
+extern "C" {
+    extern const ListSite listSites[71];
+    void* listResume[std::size(listSites)]{};
+    void* sectionResume[4]{};
+    void officesVisible();
+    void maintenanceVisible();
+    void garbageVisible();
+    void vehiclesVisible();
+}
 namespace {
 using namespace menu;
 constexpr size_t worldRva=0xA1EF20;
@@ -75,7 +91,7 @@ wchar_t* sectionText(void* language,int id){
 using Finish=void(*)(void*);
 Finish previousFinish;
 void extend(void* world){
-    registry.seal();
+    registry.beginMenu();
     auto base=host->exeBase;
     List categories{};
     if(world!=base+worldRva||
@@ -138,33 +154,40 @@ void finishMenu(void* world){
     extend(world);
     previousFinish(world);
 }
+bool installRelay(unsigned char* site,Finish fn,LONG old){
+    auto relay=host->allocNear(site,14);
+    if(!relay)return false;
+    auto delta=reinterpret_cast<intptr_t>(relay)-reinterpret_cast<intptr_t>(site+5);
+    if(delta<INT32_MIN||delta>INT32_MAX)return false;
+    memcpy(relay,"\xff\x25\x00\x00\x00\x00",6);
+
+    memcpy(relay+6,&fn,sizeof fn);
+    DWORD ignored,protection;
+    if(!VirtualProtect(relay,14,PAGE_EXECUTE_READ,&ignored)||
+       !FlushInstructionCache(GetCurrentProcess(),relay,14)||
+       !VirtualProtect(site,5,PAGE_EXECUTE_READWRITE,&protection))return false;
+
+    bool ok=site[0]==0xe8&&InterlockedCompareExchange(reinterpret_cast<LONG*>(site+1),LONG(delta),old)==old;
+    VirtualProtect(site,5,protection,&ignored);
+    FlushInstructionCache(GetCurrentProcess(),site,5);
+    return ok;
+}
+bool routeBuilder(unsigned char* site,Finish fn,Finish& previous,const char* label){
+    if(!host->allocNear||site[0]!=0xe8||reinterpret_cast<uintptr_t>(site+1)%4)return false;
+    LONG old;
+    memcpy(&old,site+1,4);
+    auto target=reinterpret_cast<void*>(reinterpret_cast<intptr_t>(site+5)+old);
+    if(!known(target,label))return false;
+    previous=reinterpret_cast<Finish>(target);
+    return installRelay(site,fn,old);
+}
 // The final call of the native menu builder follows the last section end.
 // Redirect only this call. Preserve a previous module's E8 destination.
 bool installFinish(){
     auto site=host->exeBase+0x90fa7;
     if(!host->allocNear||site[0]!=0xe8||memcmp(site-8,"\x48\x8b\x8c\x24\x50\xac\x00\x00",8)||
        memcmp(site+5,"\x48\x8b\x8c\x24\x28\xac\x00\x00",8))return false;
-    LONG old;
-    memcpy(&old,site+1,4);
-    auto target=reinterpret_cast<void*>(reinterpret_cast<intptr_t>(site+5)+old);
-    if(!known(target,"menu completion"))return false;
-    previousFinish=reinterpret_cast<Finish>(target);
-    auto relay=host->allocNear(site,14);
-    if(!relay)return false;
-    auto delta=reinterpret_cast<intptr_t>(relay)-reinterpret_cast<intptr_t>(site+5);
-    if(delta<INT32_MIN||delta>INT32_MAX)return false;
-    memcpy(relay,"\xff\x25\x00\x00\x00\x00",6);
-    Finish fn=finishMenu;
-    memcpy(relay+6,&fn,sizeof fn);
-    DWORD ignored,protection;
-    if(!VirtualProtect(relay,14,PAGE_EXECUTE_READ,&ignored)||
-       !FlushInstructionCache(GetCurrentProcess(),relay,14)||
-       !VirtualProtect(site,5,PAGE_EXECUTE_READWRITE,&protection))return false;
-    // The four-byte displacement at 0x90fa8 is aligned.
-    bool ok=site[0]==0xe8&&InterlockedCompareExchange(reinterpret_cast<LONG*>(site+1),LONG(delta),old)==old;
-    VirtualProtect(site,5,protection,&ignored);
-    FlushInstructionCache(GetCurrentProcess(),site,5);
-    return ok;
+    return routeBuilder(site,finishMenu,previousFinish,"menu completion");
 }
 bool drawItem(void* world,Tool* tool,Tool** hover,float x,float y,float scale,int state,bool inputEnabled,bool detail){
     bool clicked=reinterpret_cast<Draw>(originalDraw)(world,tool,hover,x,y,scale,state,inputEnabled,detail);
@@ -172,10 +195,14 @@ bool drawItem(void* world,Tool* tool,Tool** hover,float x,float y,float scale,in
     auto& selected=*reinterpret_cast<Tool**>(host->exeBase+worldRva+0xd4c8);
     return registry.dispatch(tool,selected,clicked);
 }
-bool installText(){
+bool verifiedModules(){
     engine=static_cast<unsigned char*>(host->engineModule);
     if(host->exeSize<0xA9EF90||!matches(host->exeModule,"3eb4649c01c6a4e01f86ace3bd8135d6359ec3774cf93e17ab69c0f1b65e6d28")
        ||!matches(engine,"3cda80ab81ba3f30acfb972c3c71caf460fdc618548f9f87e88d0aab2b96fa26"))return false;
+    return true;
+}
+bool installText(){
+    if(!verifiedModules())return false;
     return hook("?GetString@C3D_LANGUAGE@@QEAAPEA_WH@Z",0x97ff0,0x8b1930,
                    reinterpret_cast<void*>(sectionText),&previousText,"Vanilla UI Extender section title");
  }
@@ -373,7 +400,17 @@ int registerChoices(const char* parent,const TsmVanillaUIExtenderChoice* options
 }
 #include "place_hooks.inl"
 #include "building_sections.inl"
-const TsmVanillaUIExtenderApi api{sizeof(api),registerItem,registerNative,registerCategoryItem,registerSidebarAction,registerChoices,registerPlaceAction,registerBuildingSection,registerBuildingSectionAt};
+#include "building_actions.inl"
+#include "main_menu.inl"
+#include "speed.inl"
+const TsmVanillaUIExtenderApi api{sizeof(api),registerItem,registerNative,registerCategoryItem,registerSidebarAction,registerChoices,registerPlaceAction,registerBuildingSection,registerBuildingSectionAt,registerPlaceTab,registerMainMenuAction,topbar::registerButtons,topbar::registerPanel,buildingActions::registerAction,sizeof(TsmSpeedButton)};
+}
+extern "C" float sectionVisible(unsigned index){return building::visibleBlock(index);}
+extern "C" void listHeading(unsigned index,void* context,unsigned char* window,float* x,float* y,unsigned char* store){
+    building::startList(index,context,window,x,y,store);
+}
+extern "C" void listFinished(unsigned index,uintptr_t address){
+    building::finishList(index,address-reinterpret_cast<uintptr_t>(host->exeBase));
 }
 extern "C" __declspec(dllexport) unsigned TsmPluginApiVersion(){return TSM_API_VERSION;}
 extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInfo* info){
@@ -382,6 +419,6 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->engineModule||!h->exeBase||!h->exeModule)return 1;
     host=h;
     info->name="Vanilla UI Extender";
-    info->version="1.7.0";
+    info->version="1.15.0";
     return h->provide(TSM_SERVICE_VANILLA_UI_EXTENDER,TSM_VANILLA_UI_EXTENDER_VERSION,&api)?0:1;
 }
