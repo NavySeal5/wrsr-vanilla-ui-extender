@@ -9,6 +9,14 @@ Enable Vanilla UI Extender in the launcher. Restart the game. Replace this DLL t
 Remove it to uninstall. Dependent mods lose their menu buttons. A Workshop
 subscription to a dependent mod does not install this DLL.
 
+## Workshop folder
+
+Run ./stage.ps1 after ./build.ps1. It copies the DLL to
+`media_soviet/workshop_wip/9100000040/plugins` in the game folder and creates
+`workshopconfig.ini` if it is missing. The DLL is the only file that the extender
+needs to run. The demo is not included. The loader does not load plugins from
+`workshop_wip`, so also copy the DLL to `tesmioloader/plugins` for tests in the game.
+
 ## Upgrade from BuildMenu
 
 Close the game. Move BuildMenu.dll and BuildMenuDemo.dll out of the plugins
