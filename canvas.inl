@@ -194,7 +194,8 @@ struct Texture {
     char path[128];
     void* object;
 };
-Texture textures[64]{};
+constexpr int textureLimit=256; // For all plugins. It was 64 before 1.22.
+Texture textures[textureLimit]{};
 int textureCount{};
 bool texturesSealed{};
 void image(const TsmCanvas* c,int handle,float x,float y,float width,float height,unsigned color){
@@ -283,7 +284,7 @@ bool(*loaderReady)()=ensureIcons;
 int registerTexture(const char* path){
     if(!icons::validPath(path)){host->log("Vanilla UI Extender rejected invalid texture path");return 0;}
     for(int i=0;i<textureCount;++i)if(!strcmp(textures[i].path,path))return i+1;
-    if(texturesSealed||textureCount==64){
+    if(texturesSealed||textureCount==textureLimit){
         host->log("Vanilla UI Extender rejected late or excess texture %s",path);return 0;
     }
     if(icons::resolve(path,path)!=icons::Ready)return 0;

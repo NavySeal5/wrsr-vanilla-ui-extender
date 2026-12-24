@@ -39,7 +39,10 @@ Call `registerTexture` in `TsmPluginStart`. Supply a PNG path relative to `media
 with forward slashes and less than 128 bytes. Put your own file in
 `<item>/media_soviet` in the `workshop_wip` folder of your mod, or give the path of a game
 icon. See [Icons for mods](README.md#icons-for-mods). The result is a handle for `image`, or 0.
-The limit is 64 textures for all plugins. The same path gives the same handle.
+The limit is 256 textures for all plugins (64 before 1.22). The same path gives the same handle.
+
+A plugin that loads its images itself through the game can also use this function. After the
+registration, `Load2DFromFile` with the same path loads the file that the extender found.
 
 ## Map layers (1.17)
 

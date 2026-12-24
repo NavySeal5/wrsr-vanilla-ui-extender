@@ -202,7 +202,7 @@ typedef struct TsmVanillaUIExtenderApi {
     int (*registerBuildingAction)(const TsmBuildingAction*);
     unsigned speedButtonSize; // Check the array stride before registration.
     // Since 1.16. PNG path relative to media_soviet. Call it during startup.
-    // Return a handle for TsmCanvas::image, or 0.
+    // Return a handle for TsmCanvas::image, or 0. Limit for all plugins: 256, before 1.22: 64.
     int (*registerTexture)(const char* path);
     // Since 1.17. Call it during startup.
     int (*registerMapLayer)(const TsmMapLayer*);

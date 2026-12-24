@@ -231,7 +231,7 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->log||!h->consume)return 1;
     host=h;
     info->name="Vanilla UI Extender Demo";
-    info->version="1.21.0";
+    info->version="1.22.0";
     return 0;
 }
 extern "C" __declspec(dllexport) int TsmPluginStart(){

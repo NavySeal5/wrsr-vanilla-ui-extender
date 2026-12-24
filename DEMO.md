@@ -49,7 +49,7 @@ start construction or change a map filter.
 
 ## Icons of mods (1.21)
 
-Use Extender and Demo 1.21.0. This test was not done in the game yet.
+Use Extender and Demo 1.22.0. This test was not done in the game yet.
 
 1. Do the installation above. Check that no `vue_demo` PNG file is in
    `media_soviet/gui` or `media_soviet/editor` of the game.

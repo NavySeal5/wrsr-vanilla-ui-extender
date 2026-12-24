@@ -427,7 +427,7 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->engineModule||!h->exeBase||!h->exeModule)return 1;
     host=h;
     info->name="Vanilla UI Extender";
-    info->version="1.21.0";
+    info->version="1.22.0";
     return h->provide(TSM_SERVICE_VANILLA_UI_EXTENDER,TSM_VANILLA_UI_EXTENDER_VERSION,&api)?0:1;
 }
 // Problem reports can arrive late. Patch the main menu during startup.

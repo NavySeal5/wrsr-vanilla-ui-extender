@@ -1,4 +1,4 @@
-# Vanilla UI Extender 1.21.0
+# Vanilla UI Extender 1.22.0
 
 Vanilla UI Extender adds [extra buttons](#extra-buttons), [left sidebar actions](SIDEBAR.md), construction categories, sections and buttons in Workers & Resources 1.2.0.9.
 It uses TesmioLoader API 4. Build with Visual Studio 2022 and PowerShell.

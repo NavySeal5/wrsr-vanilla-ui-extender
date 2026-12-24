@@ -345,9 +345,9 @@ void testTextures(){
         assert(file!=INVALID_HANDLE_VALUE);
         CloseHandle(file);
     };
-    static char names[66][32];
-    std::wstring files[66];
-    for(int i=0;i<66;++i){
+    static char names[canvas::textureLimit+2][32];
+    std::wstring files[canvas::textureLimit+2];
+    for(int i=0;i<canvas::textureLimit+2;++i){
         sprintf_s(names[i],"canvas_test/%d.png",i);
         files[i]=beside(L"media_soviet\\canvas_test\\")+std::to_wstring(i)+L".png";
         write(files[i]);
@@ -369,8 +369,8 @@ void testTextures(){
     assert(registerTexture(copy)==1);
     copy[0]='x';
     assert(registerTexture(names[0])==1&&registerTexture(names[1])==2&&hooks==2);
-    for(int i=2;i<64;++i)assert(registerTexture(names[i])==i+1);
-    assert(!registerTexture(names[64])&&registerTexture(names[5])==6);
+    for(int i=2;i<canvas::textureLimit;++i)assert(registerTexture(names[i])==i+1);
+    assert(!registerTexture(names[canvas::textureLimit])&&registerTexture(names[5])==6);
     canvas::textureCount=3;
     canvas::Canvas tools{};
     auto c=section(tools);
@@ -386,7 +386,7 @@ void testTextures(){
         return &made[n];
     };
     canvas::loadTextures(image,create);
-    assert(created==3&&made[0].loads==1&&!registerTexture(names[65])&&registerTexture(names[1])==2);
+    assert(created==3&&made[0].loads==1&&!registerTexture(names[canvas::textureLimit+1])&&registerTexture(names[1])==2);
     c->image(c,2,10,10,20,30,0xffffffff);
     assert(draws==1&&records[0].texture==&made[1]&&records[0].uv[0]==0&&records[0].uv[3]==1);
     assert(records[0].geometry.position.x==20&&records[0].geometry.position.y==25&&bound==&white&&restored());
