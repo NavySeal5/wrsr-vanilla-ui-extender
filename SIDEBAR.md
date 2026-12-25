@@ -85,6 +85,7 @@ are relative to SOVIET64.exe. The table comes from the game files.
 | Lines | 0x377700 | 0x37797B | Same format. The row wraps after eight icons. |
 | Overlays | 0x4C7760 | 0x4C7A39 | 11 texture pointers at 0xA2A8A8 |
 | Replacement | 0x63A420 | 0x63A646 | 72-byte records, count at +8, final texture at +0xD0 |
+| Settings | 0x3560C0, call at 0x33D5A6 | Extender icons only | Page at world + 0xC6FC, content height at world + 0xAE88 |
 
 Vehicles and Lines use a temporary copy of the active child list.
 Replacement adds entries after the game draws its special tab at 0x63A79D.

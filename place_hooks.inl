@@ -1,5 +1,6 @@
 // Included in plugin.cpp after the guarded call-site helpers.
-Place places[VUE_PLACE_COUNT];
+constexpr int placeSlots=VUE_SETTINGS+1; // IDs 6 and 7 stay empty.
+Place places[placeSlots];
 Chain panelDraw,mousePosition,textureFactory,placeConsume;
 using CreateTexture=void*(*)(void*,const char*);
 using DrawPanel=void(*)(void*,float,float,float,float,float,bool);
@@ -72,8 +73,37 @@ int tradeTabs(const unsigned char* world,const Tab& tab){
     return shown;
 }
 
+// The C3D panel geometry and tint are shared with the rest of the game UI. Keep them.
+struct PanelGuard {
+    PanelState saved;
+    float tint[4];
+    PanelGuard(){
+        saved=*reinterpret_cast<PanelState*>(host->exeBase+0xa082f8);
+        memcpy(tint,host->exeBase+0xa0831c,sizeof tint);
+    }
+    ~PanelGuard(){
+        *reinterpret_cast<PanelState*>(host->exeBase+0xa082f8)=saved;
+        memcpy(host->exeBase+0xa0831c,tint,sizeof tint);
+    }
+};
+// Draw one extra icon. over does the hit test for this geometry.
+// Return the action if the player clicked it.
+template<class Over>
+Action* drawIcon(DrawPanel draw,void* panel,void* device,void* texture,const PanelState& geometry,
+                 Action& action,bool selected,Over over){
+    auto methods=*static_cast<void***>(texture);
+    reinterpret_cast<SetTexture>(methods[14])(texture,0,device);
+    *reinterpret_cast<PanelState*>(host->exeBase+0xa082f8)=geometry;
+    const bool hover=over();
+    Action* clicked=hover?handlePlace(action):nullptr;
+    auto tint=reinterpret_cast<float*>(host->exeBase+0xa0831c);
+    tint[0]=tint[1]=tint[2]=1;
+    tint[3]=hover||selected?1.f:.82f;
+    draw(panel,0,0,1,1,0,true);
+    return clicked;
+}
+
 // Each hook runs after the original draw and before the next texture bind.
-// Save the shared C3D panel geometry and tint for the rest of the game UI.
 template<int Target>
 void drawPlace(void* panel,float u,float v,float w,float h,float angle,bool enabled){
     auto draw=reinterpret_cast<DrawPanel>(panelDraw.get());
@@ -106,35 +136,89 @@ void drawPlace(void* panel,float u,float v,float w,float h,float angle,bool enab
     auto input=b+0xa9ec50;
     Point3 mouse{};
     getMouse(input,&mouse);
-    auto tint=reinterpret_cast<float*>(b+0xa0831c);
-    float old[4];
-    memcpy(old,tint,sizeof old);
-    auto bind=[&](void* texture){
-        auto methods=*static_cast<void***>(texture);
-        reinterpret_cast<SetTexture>(methods[14])(texture,0,device);
-    };
     Action* clicked=nullptr;
-    for(int i=0;i<place.entries.count;++i){
-        auto texture=place.textures[i];
-        if(!texture)continue;
-        auto rect=cell(target,i,x,y,saved.w,scale,tabs);
-        if(rect.x<0||rect.x+rect.size>*reinterpret_cast<int*>(b+0x9e0374)*1.f)continue;
-        auto& action=place.entries.actions[i];
-        bind(texture);
-        geometry={rect.size,rect.size,{rect.x,rect.y,0}};
-        // Use the same panel and collision transform as the native trade tabs.
-        bool hover=!world[0xff3]&&(target==VUE_ECONOMY
-            ?hit(panel,&mouse,0,0):rect.contains(mouse.x,mouse.y));
-        if(hover){
-            if(auto pressed=handlePlace(action))clicked=pressed;
+    {
+        PanelGuard guard;
+        for(int i=0;i<place.entries.count;++i){
+            auto texture=place.textures[i];
+            if(!texture)continue;
+            auto rect=cell(target,i,x,y,saved.w,scale,tabs);
+            if(rect.x<0||rect.x+rect.size>*reinterpret_cast<int*>(b+0x9e0374)*1.f)continue;
+            auto& action=place.entries.actions[i];
+            // Use the same panel and collision transform as the native trade tabs.
+            auto over=[&]{
+                return !world[0xff3]&&(target==VUE_ECONOMY
+                    ?hit(panel,&mouse,0,0):rect.contains(mouse.x,mouse.y));
+            };
+            if(auto pressed=drawIcon(draw,panel,device,texture,{rect.size,rect.size,{rect.x,rect.y,0}},
+                                     action,selectedTab==&action,over))clicked=pressed;
         }
-        tint[0]=tint[1]=tint[2]=1;
-        tint[3]=hover||selectedTab==&action?1.f:.82f;
-        draw(panel,0,0,1,1,0,true);
     }
-    geometry=saved;
-    memcpy(tint,old,sizeof old);
     if(clicked)activatePlace(target,*clicked);
+}
+// Native icons in the "Other" row. Return -1 if the list of main tabs is not valid.
+int settingsNative(const unsigned char* world){
+    auto& list=*reinterpret_cast<const List*>(world+0xc6a8);
+    if(!list.begin||list.begin%alignof(Tab)||list.end<=list.begin||list.end>list.limit||
+       (list.end-list.begin)%sizeof(Tab)||list.end-list.begin>128*sizeof(Tab)||
+       !host->readablePtr(reinterpret_cast<void*>(list.begin),list.end-list.begin))return -1;
+    int count=0;
+    for(auto at=list.begin;at<list.end;at+=sizeof(Tab)){
+        auto key=reinterpret_cast<const Tab*>(at)->key;
+        count+=!strncmp(key,"scripts",64)||!strncmp(key,"timelapse",64);
+    }
+    return std::min(count,5);
+}
+Finish previousSettings;
+// The game draws the Settings panel. Then add the extra icons to its first page.
+void drawSettings(void* object){
+    previousSettings(object);
+    auto b=host->exeBase;
+    auto world=b+worldRva;
+    auto& place=places[VUE_SETTINGS];
+    if(object!=world||!place.entries.sealed||!place.entries.count)return;
+    auto tab=*reinterpret_cast<Tab**>(world+0xc6f0);
+    if(!tab||!host->readablePtr(tab,sizeof(Tab))||tab->title!=0x44c||
+       *reinterpret_cast<int*>(world+0xc6fc)!=-1)return; // -1 is the first page.
+    const float scale=*reinterpret_cast<float*>(b+0x9dc08c);
+    const float top=*reinterpret_cast<float*>(world+0xae80);
+    // The end of the page content. It is above the icon row if the game did not draw the page.
+    const float end=*reinterpret_cast<float*>(world+0xae88)-730*scale;
+    if(!(scale>0&&end>top+300*scale))return;
+    const int native=settingsNative(world);
+    auto draw=reinterpret_cast<DrawPanel>(panelDraw.get());
+    auto getMouse=reinterpret_cast<MousePosition>(mousePosition.get());
+    auto device=*reinterpret_cast<void**>(b+0xa34dc8);
+    auto hit=reinterpret_cast<Collision>(placeCollision.get());
+    if(native<0||!draw||!getMouse||!device||!hit)return;
+    const float height=float(*reinterpret_cast<int*>(b+0x9e0370));
+    auto panel=b+0xa08070;
+    Action* clicked=nullptr;
+    {
+        PanelGuard guard;
+        for(int i=0,shown=0;i<place.entries.count;++i){
+            auto texture=place.textures[i];
+            if(!texture)continue;
+            auto icon=settingsCell(shown++,native,top,end,scale);
+            if(icon.y+icon.size/2>height)continue;
+            auto over=[&]{
+                // Native clicks need the value -1 at 0xada4.
+                if(world[0xff3]||*reinterpret_cast<int*>(world+0xada4)!=-1)return false;
+                Point3 mouse{}; // The hit test changes the point.
+                getMouse(b+0xa9ec50,&mouse);
+                return hit(panel,&mouse,0,0);
+            };
+            if(auto pressed=drawIcon(draw,panel,device,texture,{icon.size,icon.size,{icon.x,icon.y,0}},
+                                     place.entries.actions[i],false,over))clicked=pressed;
+        }
+    }
+    if(clicked)activatePlace(VUE_SETTINGS,*clicked);
+}
+// The only call of the function that draws the Settings panel.
+bool installSettings(){
+    auto site=host->exeBase+0x33d5a6;
+    return !memcmp(site-3,"\x49\x8b\xce",3)&&!memcmp(site+5,"\xe9\x18\x05\x00\x00",5)&&
+           routeStartupCall<Finish>(site,drawSettings,previousSettings,"settings panel");
 }
 bool installPlaces(){
     if(!host->allocNear||!ensureText()||
@@ -153,7 +237,7 @@ bool watchPanel(){
     return watch;
 }
 int registerPlace(int target,const TsmSidebarAction* action,decltype(Action::draw) draw){
-    if(target<0||target>=VUE_PLACE_COUNT)return 0;
+    if((target<0||target>=VUE_PLACE_COUNT)&&target!=VUE_SETTINGS)return 0;
     auto& place=places[target];
     if(!place.add(target,action,draw))return 0;
     const bool ready=ensureIcons();
@@ -163,7 +247,10 @@ int registerPlace(int target,const TsmSidebarAction* action,decltype(Action::dra
         auto route=[](size_t offset,DrawPanel fn){
             return routeSidebarCall(host->exeBase+offset,panelDraw.slot,reinterpret_cast<void*>(fn));
         };
-        if(target==VUE_MINIMAP){
+        if(target==VUE_SETTINGS){
+            static const bool settings=installSettings();
+            ok=settings;
+        }else if(target==VUE_MINIMAP){
             static const bool map=route(0x4e7433,drawPlace<VUE_MINIMAP>);
             ok=map;
         }else if(target>=VUE_VEHICLES&&target<=VUE_REPLACEMENT){

@@ -9,7 +9,7 @@
 
 static menu::Registry registry;
 static menu::Sidebar sidebar;
-static menu::Place places[VUE_PLACE_COUNT];
+static menu::Place places[VUE_SETTINGS+1];
 static TsmBuildingSection sections[7];
 static TsmBuildingAction heating{};
 static unsigned displayedClicks,expectedClicks;
@@ -51,7 +51,8 @@ static const void* consume(const char* name,unsigned version){
         [](const char* parent,const TsmVanillaUIExtenderChoice* opts,unsigned n){
             return int(registry.attach(parent,opts,n,[](menu::List*,menu::Tool* const*){}));
         },[](int target,const TsmSidebarAction* p){
-            assert(target>=0&&target<VUE_PLACE_COUNT);
+            assert((target>=0&&target<VUE_PLACE_COUNT)||target==VUE_SETTINGS);
+            if(legacy&&target==VUE_SETTINGS)return 0; // Versions before 1.25.
             return int(places[target].add(target,p));
         },[](const TsmBuildingSection* s){
             assert(registered<2&&s->structSize==sizeof(*s)&&s->draw);
@@ -266,7 +267,8 @@ int main(){
         textureCount=layerCount=iconCount=0;
         logged.clear();
         assert(!start());
-        for(const char* missing:{"1.16 for drawing tools","1.17 for map layers","1.21 for game icons"})
+        for(const char* missing:{"1.16 for drawing tools","1.17 for map layers","1.21 for game icons",
+                                 "1.25 for the Settings button"})
             assert((logged.find(missing)!=std::string::npos)==legacy);
         assert(textureCount==(legacy?0:1)&&layerCount==(legacy?0:2)&&iconCount==(legacy?0:1));
         assert(registered==(legacy?2:7));
@@ -338,6 +340,13 @@ int main(){
                 assert(!r.contains(s.x,s.y)&&!s.contains(r.x,r.y));
             }
         }
+        auto& settings=places[VUE_SETTINGS];
+        assert(settings.entries.count==(legacy?0:1));
+        if(!legacy){
+            auto& a=settings.entries.actions[0];
+            assert(a.click&&a.context&&!a.draw&&!strcmp(a.key,"vue_demo_s")&&!wcscmp(a.title,L"Settings"));
+            assert(GetFileAttributesA("editor/maintab_vue_demo_s.png")!=INVALID_FILE_ATTRIBUTES);
+        }
         for(int i=0;i<2;++i){
             auto& action=sidebar.actions[i];
             assert(action.click&&action.context&&action.order==(2-i)*10);
@@ -404,5 +413,5 @@ int main(){
     assert(!init(&h,&info)&&!start()&&layerCount==2);
     for(const auto& layer:layers)assert(!layer.visible(layer.userData));
     testMap(sections[1]);
-    puts("PASS demo DLL, five native targets, missing service, both Dam orders and new category, two sections, five level 3 choices, two sidebar actions, six UI locations and all icon paths");
+    puts("PASS demo DLL, five native targets, missing service, both Dam orders and new category, two sections, five level 3 choices, two sidebar actions, seven UI locations and all icon paths");
 }

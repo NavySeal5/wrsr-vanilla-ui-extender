@@ -8,7 +8,7 @@ struct Place {
     bool add(int target,const TsmSidebarAction* action,decltype(Action::draw) draw=nullptr){
         // The resource strip has two empty cells between bauxite and text.
         // Lines has five native tabs. The ninth would wrap onto the filters.
-        int limit=target==VUE_MINIMAP?2:(target==VUE_LINES?3:4);
+        int limit=target==VUE_SETTINGS?8:target==VUE_MINIMAP?2:(target==VUE_LINES?3:4);
         return entries.count<limit&&entries.add(action,draw);
     }
     void seal(){
@@ -35,6 +35,14 @@ struct Cell {
         return px>=x&&py>=y&&px<x+size&&py<y+size;
     }
 };
+// An icon of the "Other" row on the Settings page. x and y are the CENTRE of the icon,
+// not a corner, because the game draws this row in that way. Do not use contains().
+// The first five slots share the row with the native icons. More slots are in rows of
+// five below the end of the page content.
+inline Cell settingsCell(int index,int native,float top,float end,float scale){
+    const int slot=native+index,row=slot/5;
+    return {(140+85*(slot%5))*scale,row?end+(66+92*(row-1))*scale:top+364*scale,92*scale};
+}
 // Panel origin is the right edge and the game's title reference line.
 // tabs is the number of trade tabs that the game shows now.
 inline Cell cell(int target,int index,float x,float y,float width,float scale,int tabs=8){

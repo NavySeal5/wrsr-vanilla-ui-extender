@@ -33,7 +33,7 @@ close its dialog. Click **A** and close its dialog. Verify that Settings, Popula
 statistics and Economy and trade still open. Reload the republic and check
 that each button appears once.
 
-Check the [six extra buttons](README.md#extra-buttons). Open each panel in turn.
+Check the [seven extra buttons](README.md#extra-buttons). Open each panel in turn.
 Select E, V, L, O and R in their respective panels.
 Check that the demo text replaces the game controls below the icons.
 Check that every game tab and demo icon stays in the same position.
@@ -44,6 +44,10 @@ Expand the minimap and check M below the resource icons.
 Check V, L, O and R at the end of each panel's icon row. Close and open
 each panel again. Check the last game tab and the small tool next to R.
 Check that both toolbars above the minimap show only game controls.
+Open Settings. Check that S is in the **Other** row, after the icons of the game.
+Hold the pointer on S and check for **Settings**. Click S. Check that one dialog
+opens. Open a page of Settings and check that S is absent. These checks need
+Extender and Demo 1.25.0. The user confirmed the button in the game on 2026-12-25.
 Repeat the checks at a different UI scale. Check that a click does not
 start construction or change a map filter.
 

@@ -1,4 +1,5 @@
 #include <cassert>
+#include <vector>
 #include "plugin.cpp"
 
 namespace {
@@ -68,6 +69,202 @@ void connect(Chain& chain,void*& slot){
     chain.slot=&slot;
     chain.last=slot;
 }
+}
+// The game hit test uses the centre of the icon on the Settings page.
+int settingsHits,nativeSettings;
+bool settingsCollision(void* panel,Point3* point,float dx,float dy){
+    assert(panel==memory+0xa08070&&!dx&&!dy);
+    auto g=*reinterpret_cast<PanelState*>(memory+0xa082f8);
+    const bool over=std::fabs(point->x-g.position.x)<g.w/2&&std::fabs(point->y-g.position.y)<g.h/2;
+    settingsHits+=over;
+    point->x=point->y=-1; // The game changes the point in place.
+    return over;
+}
+void previousPanel(void* object){
+    assert(object);
+    ++nativeSettings;
+}
+std::vector<PanelState> drawn;
+std::vector<float> alphas;
+void recordIcon(void*,float,float,float,float,float,bool){
+    drawn.push_back(*reinterpret_cast<PanelState*>(memory+0xa082f8));
+    alphas.push_back(*reinterpret_cast<float*>(memory+0xa08328));
+}
+void testSettings(){
+    static int pressed;
+    static void** texture;
+    static void* methods[15];
+    methods[14]=reinterpret_cast<void*>(setIcon);
+    texture=methods;
+    auto& place=places[VUE_SETTINGS];
+    place={};
+    char id[]="s0";
+    TsmSidebarAction a{sizeof(a),id,L"Other",0,[](void* context){
+        // The callback runs after the restore of the shared state.
+        assert(reinterpret_cast<PanelState*>(memory+0xa082f8)->w==7);
+        assert(*reinterpret_cast<float*>(memory+0xa08328)==.5f);
+        pressed=int(reinterpret_cast<intptr_t>(context));
+    },nullptr};
+    for(int i=0;i<8;++i){
+        id[1]=char('0'+i);
+        a.userData=reinterpret_cast<void*>(intptr_t(i+1));
+        assert(place.add(VUE_SETTINGS,&a));
+        place.textures[i]=&texture;
+    }
+    id[1]='8';
+    assert(!place.add(VUE_SETTINGS,&a));
+    place.seal();
+
+    auto near_=[](float p,float q){return std::fabs(p-q)<.01f;};
+    for(float s:{.8f,1.f,1.5f}){
+        for(int native:{0,2,5})for(int i=0;i<8;++i){
+            const auto c=settingsCell(i,native,100,900,s);
+            const int slot=native+i;
+            assert(near_(c.size,92*s)&&near_(c.x,(140+85*(slot%5))*s));
+            assert(near_(c.y,slot<5?100+364*s:900+(66+92*(slot/5-1))*s));
+        }
+    }
+
+    auto world=memory+worldRva;
+    static Tab tab{};
+    tab.title=0x44c;
+    *reinterpret_cast<Tab**>(world+0xc6f0)=&tab;
+    static Tab tabs[6]{};
+    strcpy_s(tabs[0].key,"system");
+    strcpy_s(tabs[1].key,"scripts");
+    strcpy_s(tabs[2].key,"scripts_more");
+    strcpy_s(tabs[3].key,"timelapse");
+    auto& list=*reinterpret_cast<List*>(world+0xc6a8);
+    auto begin=reinterpret_cast<uintptr_t>(tabs);
+    auto& page=*reinterpret_cast<int*>(world+0xc6fc);
+    auto& tool=*reinterpret_cast<int*>(world+0xada4);
+    auto& content=*reinterpret_cast<float*>(world+0xae88);
+    auto& height=*reinterpret_cast<int*>(memory+0x9e0370);
+    auto& scale=*reinterpret_cast<float*>(memory+0x9dc08c);
+    void* draw=reinterpret_cast<void*>(recordIcon);
+    void* hit=reinterpret_cast<void*>(settingsCollision);
+    connect(panelDraw,draw);
+    connect(placeCollision,hit);
+    previousSettings=previousPanel;
+    auto& geometry=*reinterpret_cast<PanelState*>(memory+0xa082f8);
+    auto tint=reinterpret_cast<float*>(memory+0xa0831c);
+
+    auto reset=[&](){
+        list={begin,begin+4*sizeof(Tab),begin+6*sizeof(Tab)};
+        tab.title=0x44c;
+        page=tool=-1;
+        scale=1;
+        height=1080;
+        *reinterpret_cast<float*>(world+0xae80)=100;
+        content=800+730; // The end of the content is at 800.
+        world[0xff3]=world[0xfec]=0;
+        wcscpy_s(reinterpret_cast<wchar_t*>(world+0xd640),0x800,L"");
+        cursor={};
+    };
+    auto frame=[&](){
+        geometry={7,7,{1,2,3}};
+        for(int i=0;i<4;++i)tint[i]=.5f;
+        drawn.clear();alphas.clear();
+        const int before=nativeSettings;
+        drawSettings(world);
+        assert(nativeSettings==before+1);
+        assert(geometry.w==7&&geometry.h==7&&geometry.position.x==1&&geometry.position.y==2);
+        for(int i=0;i<4;++i)assert(tint[i]==.5f);
+    };
+    // Two native icons. Three icons fit the row, five go below the content.
+    reset();frame();
+    assert(drawn.size()==8);
+    assert(drawn[0].position.x==310&&drawn[0].position.y==464&&drawn[0].w==92&&drawn[0].h==92);
+    assert(drawn[2].position.x==480&&drawn[2].position.y==464);
+    assert(drawn[3].position.x==140&&drawn[3].position.y==866);
+    assert(drawn[7].position.x==480&&drawn[7].position.y==866);
+    for(float alpha:alphas)assert(alpha==.82f);
+    // No native icon, and five native icons.
+    list.end=begin+sizeof(Tab);
+    frame();
+    assert(drawn[0].position.x==140&&drawn[5].position.x==140&&drawn[5].position.y==866);
+    for(int i=1;i<6;++i)strcpy_s(tabs[i].key,"scripts"); // Six rows count as five.
+    list.end=begin+6*sizeof(Tab);
+    frame();
+    assert(drawn[0].position.x==140&&drawn[0].position.y==866&&drawn[5].position.y==958);
+    strcpy_s(tabs[2].key,"scripts_more");
+    strcpy_s(tabs[4].key,"");strcpy_s(tabs[5].key,"");
+    strcpy_s(tabs[3].key,"timelapse");
+    // A missing texture leaves no gap.
+    reset();
+    place.textures[0]=nullptr;
+    frame();
+    assert(drawn.size()==7&&drawn[0].position.x==310);
+    place.textures[0]=&texture;
+    // Icons below the screen are not drawn.
+    height=900;frame();
+    assert(drawn.size()==3);
+
+    // Click and tooltip. The hit area is around the centre.
+    reset();
+    cursor={310-45,464-45,0};
+    down=true;pressed=0;
+    frame();
+    assert(!down&&pressed==1&&settingsHits==1&&alphas[0]==1&&alphas[1]==.82f);
+    assert(world[0xfec]&&!wcscmp(reinterpret_cast<wchar_t*>(world+0xd640),L"Other"));
+    pressed=0;frame();
+    assert(!pressed);
+    cursor={480,866,0};down=true;frame(); // Last icon of the first extra row.
+    assert(!down&&pressed==8);
+    cursor={225,464,0};down=true;pressed=0;frame(); // A native icon.
+    assert(down&&!pressed);
+    cursor={310+47,464,0};frame(); // Outside the first icon, inside the second.
+    assert(pressed==0||pressed==2);
+    // Blocked input.
+    for(int blocked=0;blocked<2;++blocked){
+        reset();
+        cursor={310,464,0};down=true;pressed=0;
+        if(blocked)world[0xff3]=1;
+        else tool=3;
+        frame();
+        assert(drawn.size()==8&&down&&!pressed&&!world[0xfec]&&alphas[0]==.82f);
+    }
+    // No icons: other page, other tab, early exit of the game, bad list or bad scale.
+    for(int state=0;state<7;++state){
+        reset();
+        cursor={310,464,0};down=true;pressed=0;
+        if(state==0)page=0;
+        if(state==1)tab.title=1500;
+        if(state==2)content=60;
+        if(state==3)list.end=list.begin;
+        if(state==4)list.end=list.begin+sizeof(Tab)+1;
+        if(state==5)list.limit=list.begin;
+        if(state==6)scale=0;
+        frame();
+        assert(drawn.empty()&&down&&!pressed);
+    }
+    reset();
+    *reinterpret_cast<Tab**>(world+0xc6f0)=nullptr;
+    frame();
+    assert(drawn.empty());
+    const int before=nativeSettings;
+    drawSettings(memory); // Not the world.
+    assert(nativeSettings==before+1&&drawn.empty());
+
+    // The call site. The native target must be code of a loaded module.
+    auto site=memory+0x33d5a6;
+    memcpy(site-3,"\x49\x8b\xce\xe8\0\0\0\0\xe9\x18\x05\x00\x00",13);
+    const auto old=int32_t(reinterpret_cast<intptr_t>(previousPanel)-reinterpret_cast<intptr_t>(site+5));
+    memcpy(site+1,&old,4);
+    previousSettings=nullptr;
+    for(int at:{-3,0,5}){
+        site[at]^=1;
+        assert(!installSettings()&&!previousSettings&&!memcmp(site+1,&old,4));
+        site[at]^=1;
+    }
+    assert(installSettings()&&previousSettings==previousPanel);
+    int32_t delta;
+    memcpy(&delta,site+1,4);
+    assert(site[0]==0xe8&&site+5+delta==memory+0xaa0000);
+    void* relayTarget;
+    memcpy(&relayTarget,memory+0xaa0006,sizeof relayTarget);
+    assert(relayTarget==reinterpret_cast<void*>(drawSettings));
+    puts("PASS Settings layout, eight icons, native rows, page checks, blocked input, single click and call site");
 }
 // Exercise both branches on a small stand-in for a native renderer.
 void testBodyRoute(){
@@ -207,8 +404,10 @@ int main(){
         }
     }
     TsmSidebarAction a{sizeof(a),"example",L"Action",0,[](void*){++clicks;},nullptr};
-    static_assert(VUE_MINIMAP==5&&VUE_PLACE_COUNT==6);
-    assert(!registerPlaceAction(6,&a)&&!registerPlaceAction(7,&a));
+    static_assert(VUE_MINIMAP==5&&VUE_PLACE_COUNT==6&&VUE_SETTINGS==8&&placeSlots==9);
+    for(int bad:{-1,6,7,9})assert(!registerPlaceAction(bad,&a));
+    TsmPlaceTab noTab{sizeof(noTab),"example",L"Tab",0,tabBody,nullptr};
+    assert(!registerPlaceTab(VUE_SETTINGS,&noTab));
     for(int i=0;i<VUE_PLACE_COUNT;++i){
         auto& p=places[i];
         assert(p.add(i,&a));
@@ -363,4 +562,5 @@ int main(){
     }
     puts("PASS persistent rows, direct game and custom tab switches, blocked clicks and panel change");
     puts("PASS native icon rows, selection isolation, retired locations, blocked input, single click and list restore");
+    testSettings();
 }

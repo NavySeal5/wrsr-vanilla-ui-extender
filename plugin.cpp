@@ -86,6 +86,27 @@ bool readField(uintptr_t address,void* dest,size_t size){
     }__except(EXCEPTION_EXECUTE_HANDLER){return false;}
 }
 void* originalDraw=nullptr;
+using Root=float(*)(float);
+Root previousRoot=nullptr;
+// The menu record whose group of choices is open, or null.
+Item* openItem(){
+    Item* item=nullptr;Tool* tool=nullptr;
+    if(!readField(reinterpret_cast<uintptr_t>(host->exeBase+worldRva)+0xc988,&item,sizeof item)||!item||
+       !readField(reinterpret_cast<uintptr_t>(item),&tool,sizeof tool))return nullptr;
+    return item;
+}
+// The tool on the button of the open group, or null.
+const Tool* openGroup(){
+    auto item=openItem();
+    return item?item->tool:nullptr;
+}
+// The group builder divides the number of choices by this value to get the columns.
+float groupRoot(float choiceCount){
+    auto open=openGroup();
+    registry.beginGroup(open,choiceCount);
+    int rows=registry.groupRows(open,choiceCount);
+    return rows?float(rows):previousRoot(choiceCount);
+}
 void* previousText=nullptr;
 wchar_t* sectionText(void* language,int id){
     auto action=sidebar.find(id);
@@ -121,19 +142,27 @@ void extend(void* world){
         if(!category)continue;
         int expected=0;
         for(int i=0;i<registry.count;++i)if(registry.buttons[i].category==category)++expected;
-        if(!expected)continue;
+        int hidden=registry.hiddenIn(*category);
+        if(!expected&&!hidden)continue;
         auto& items=*reinterpret_cast<List*>(at+0x50);
         auto& titles=*reinterpret_cast<List*>(at+0x68);
         auto& ends=*reinterpret_cast<List*>(at+0x80);
         if(!readable(items,sizeof(Item))||!readable(titles,4)||!readable(ends,4)){
             host->log("Vanilla UI Extender unreadable or empty menu %s. Skipped.",key);continue;
         }
-        int added=registry.apply(*category,items,titles,ends,reinterpret_cast<Append>(base+0xa62a0),
-                                 reinterpret_cast<Bind>(base+0x54df0),reinterpret_cast<PushInt>(base+0x20d70));
-        if(added<0)host->log("Vanilla UI Extender invalid layout for %s. Skipped.",key);
-        else {
-            host->log("Vanilla UI Extender %s inserted %d of %d buttons",key,added,expected);
-            total+=added;
+        if(expected){
+            int added=registry.apply(*category,items,titles,ends,reinterpret_cast<Append>(base+0xa62a0),
+                                     reinterpret_cast<Bind>(base+0x54df0),reinterpret_cast<PushInt>(base+0x20d70));
+            if(added<0)host->log("Vanilla UI Extender invalid layout for %s. Skipped.",key);
+            else {
+                host->log("Vanilla UI Extender %s inserted %d of %d buttons",key,added,expected);
+                total+=added;
+            }
+        }
+        if(hidden){
+            int removed=registry.hide(*category,items,titles,ends);
+            if(removed<0)host->log("Vanilla UI Extender invalid layout for %s. No button is hidden.",key);
+            else host->log("Vanilla UI Extender hid %d of %d native buttons in %s",removed,hidden,key);
         }
     }
     if(registry.customCount){
@@ -161,20 +190,26 @@ void finishMenu(void* world){
     extend(world);
     previousFinish(world);
 }
-bool installRelay(unsigned char* site,Finish fn,LONG old){
+// A jump to fn near an E8 call at site. delta is the new operand of the call.
+bool makeRelay(unsigned char* site,const void* fn,LONG& delta){
     auto relay=host->allocNear(site,14);
     if(!relay)return false;
-    auto delta=reinterpret_cast<intptr_t>(relay)-reinterpret_cast<intptr_t>(site+5);
-    if(delta<INT32_MIN||delta>INT32_MAX)return false;
+    auto distance=reinterpret_cast<intptr_t>(relay)-reinterpret_cast<intptr_t>(site+5);
+    if(distance<INT32_MIN||distance>INT32_MAX)return false;
     memcpy(relay,"\xff\x25\x00\x00\x00\x00",6);
-
     memcpy(relay+6,&fn,sizeof fn);
+    DWORD ignored;
+    delta=LONG(distance);
+    return VirtualProtect(relay,14,PAGE_EXECUTE_READ,&ignored)&&
+           FlushInstructionCache(GetCurrentProcess(),relay,14);
+}
+bool installRelay(unsigned char* site,Finish fn,LONG old){
+    LONG delta;
     DWORD ignored,protection;
-    if(!VirtualProtect(relay,14,PAGE_EXECUTE_READ,&ignored)||
-       !FlushInstructionCache(GetCurrentProcess(),relay,14)||
+    if(!makeRelay(site,reinterpret_cast<const void*>(fn),delta)||
        !VirtualProtect(site,5,PAGE_EXECUTE_READWRITE,&protection))return false;
 
-    bool ok=site[0]==0xe8&&InterlockedCompareExchange(reinterpret_cast<LONG*>(site+1),LONG(delta),old)==old;
+    bool ok=site[0]==0xe8&&InterlockedCompareExchange(reinterpret_cast<LONG*>(site+1),delta,old)==old;
     VirtualProtect(site,5,protection,&ignored);
     FlushInstructionCache(GetCurrentProcess(),site,5);
     return ok;
@@ -188,6 +223,32 @@ bool routeBuilder(unsigned char* site,Finish fn,Finish& previous,const char* lab
     previous=reinterpret_cast<Finish>(target);
     return installRelay(site,fn,old);
 }
+// Change an E8 call whose operand is not aligned. An atomic exchange is not possible, thus
+// use this only during startup. previous gets the current target of the call.
+template<class Fn>
+bool routeStartupCall(unsigned char* site,Fn fn,Fn& previous,const char* label){
+    if(!host->allocNear||site[0]!=0xe8)return false;
+    LONG old,delta;
+    memcpy(&old,site+1,4);
+    auto target=reinterpret_cast<void*>(reinterpret_cast<intptr_t>(site+5)+old);
+    if(!known(target,label))return false;
+    previous=reinterpret_cast<Fn>(target);
+    DWORD ignored,protection;
+    if(!makeRelay(site,reinterpret_cast<const void*>(fn),delta)||
+       !VirtualProtect(site,5,PAGE_EXECUTE_READWRITE,&protection))return false;
+    bool ok=site[0]==0xe8&&!memcmp(site+1,&old,4);
+    if(ok)memcpy(site+1,&delta,4);
+    VirtualProtect(site,5,protection,&ignored);
+    FlushInstructionCache(GetCurrentProcess(),site,5);
+    return ok;
+}
+// The call of sqrtf in the group builder.
+bool installGroupColumns(){
+    auto base=host->exeBase;
+    return !memcmp(base+0x9bb6c,"\xf3\x0f\x58\x05",4)&&
+           !memcmp(base+0x9bb79,"\xf3\x0f\x2c\xc0\x48\x63\xc8",7)&&
+           routeStartupCall<Root>(base+0x9bb74,groupRoot,previousRoot,"menu group columns");
+}
 // The final call of the native menu builder follows the last section end.
 // Redirect only this call. Preserve a previous module's E8 destination.
 bool installFinish(){
@@ -197,10 +258,25 @@ bool installFinish(){
     return routeBuilder(site,finishMenu,previousFinish,"menu completion");
 }
 bool drawItem(void* world,Tool* tool,Tool** hover,float x,float y,float scale,int state,bool inputEnabled,bool detail){
-    bool clicked=reinterpret_cast<Draw>(originalDraw)(world,tool,hover,x,y,scale,state,inputEnabled,detail);
-    if(world!=host->exeBase+worldRva)return clicked;
+    const bool menu=world==host->exeBase+worldRva;
     auto& selected=*reinterpret_cast<Tool**>(host->exeBase+worldRva+0xd4c8);
-    return registry.dispatch(tool,selected,clicked);
+    bool inGroup=false;
+    const Tool* before=nullptr;
+    if(menu){
+        if(auto next=registry.takePending()){
+            host->exeBase[worldRva+0xc9a4]=0; // Close the group. The tool is active.
+            registry.run(*next,selected);
+        }
+        inGroup=registry.takeGroupDraw();
+        // Only choices of the open group move. A group that opens up starts below this height.
+        float edge=0;
+        if(inGroup&&readField(reinterpret_cast<uintptr_t>(world)+0xc990,&edge,sizeof edge))
+            tool=registry.placedChoice(tool,openGroup(),y<edge);
+        before=selected;
+    }
+    bool clicked=reinterpret_cast<Draw>(originalDraw)(world,tool,hover,x,y,scale,state,inputEnabled,detail);
+    if(!menu)return clicked;
+    return registry.dispatch(tool,selected,clicked,inGroup,before,inGroup?openItem():nullptr);
 }
 bool verifiedModules(){
     engine=static_cast<unsigned char*>(host->engineModule);
@@ -353,15 +429,19 @@ bool categoryReady(const char* key){
     }
     return iconReady(key,L"bottomtab");
 }
+// Install once, only when a consumer needs the service. Never unload
+// this provider after a partial hook installation.
+bool menuReady(){
+    static const bool ready=install();
+    return ready;
+}
 int registerButton(const TsmVanillaUIExtenderItem* item,int title,int position,const wchar_t* categoryTitle=nullptr){
     int before=registry.customCount;
     if(!(categoryTitle?registry.addCategoryItem(item,categoryTitle):registry.add(item,title,position))){
         host->log("Vanilla UI Extender rejected invalid, duplicate, late or unsupported registration");
         return 0;
     }
-    // Install once, only when a consumer needs the service. Never unload
-    // this provider after a partial hook installation.
-    static const bool ready=install();
+    const bool ready=menuReady();
     if(!ready||(categoryTitle&&!categoryReady(item->category))||
        icons::resolve(item->icon,item->icon)==icons::Unavailable){ // A missing file is only logged.
         registry.customCount=before;
@@ -402,6 +482,50 @@ int registerChoices(const char* parent,const TsmVanillaUIExtenderChoice* options
     host->log("Vanilla UI Extender accepted %u choices for %s",count,parent);
     return 1;
 }
+// Columns and the last used choice need the same hook. Install it once.
+bool groupRootReady(){
+    static const bool ready=installGroupColumns();
+    return ready;
+}
+int setChoiceColumns(const char* parent,unsigned columns){
+    if(!registry.columnTarget(parent,columns)){
+        host->log("Vanilla UI Extender rejected invalid or late choice columns");return 0;
+    }
+    if(!groupRootReady()){
+        host->log("Vanilla UI Extender choice columns unavailable. Check game version and other menu hooks.");
+        selfProblem(L"The layout of button choices is off. The game version or another mod does not match.");
+        return 0;
+    }
+    registry.setColumns(parent,columns);
+    host->log("Vanilla UI Extender accepted %u choice columns for %s",columns,parent);
+    return 1;
+}
+int rememberChoice(const char* parent){
+    if(!registry.rememberTarget(parent)){
+        host->log("Vanilla UI Extender rejected invalid or late request to keep the last choice");return 0;
+    }
+    if(!groupRootReady()){
+        host->log("Vanilla UI Extender cannot keep the last choice. Check game version and other menu hooks.");
+        return 0;
+    }
+    registry.setRemember(parent);
+    host->log("Vanilla UI Extender keeps the last choice on %s",parent);
+    return 1;
+}
+int hideNative(const char* category,const char* button){
+    const int before=registry.hiddenCount;
+    if(!registry.addHidden(category,button)){
+        host->log("Vanilla UI Extender rejected invalid or late request to hide a button");return 0;
+    }
+    if(!menuReady()){
+        if(registry.hiddenCount!=before)registry.dropHidden();
+        host->log("Vanilla UI Extender disabled. Check game version and conflicting menu hooks.");
+        selfProblem(L"Construction menu changes are off. The game version or another mod does not match.");
+        return 0;
+    }
+    host->log("Vanilla UI Extender accepted to hide %s in %s",button,category);
+    return 1;
+}
 #include "place_hooks.inl"
 #include "canvas.inl"
 #include "building_sections.inl"
@@ -411,7 +535,8 @@ int registerChoices(const char* parent,const TsmVanillaUIExtenderChoice* options
 #include "speed.inl"
 #include "map_layer.inl"
 const TsmVanillaUIExtenderApi api{sizeof(api),registerItem,registerNative,registerCategoryItem,registerSidebarAction,registerChoices,registerPlaceAction,registerBuildingSection,registerBuildingSectionAt,registerPlaceTab,registerMainMenuAction,topbar::registerButtons,topbar::registerPanel,buildingActions::registerAction,sizeof(TsmSpeedButton),
-    canvas::registerTexture,mapLayer::registerLayer,problems::report,icons::useIcon};
+    canvas::registerTexture,mapLayer::registerLayer,problems::report,icons::useIcon,
+    setChoiceColumns,hideNative,rememberChoice};
 }
 extern "C" float sectionVisible(unsigned index){return building::visibleBlock(index);}
 extern "C" void listHeading(unsigned index,void* context,unsigned char* window,float* x,float* y,unsigned char* store){
@@ -427,7 +552,7 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->engineModule||!h->exeBase||!h->exeModule)return 1;
     host=h;
     info->name="Vanilla UI Extender";
-    info->version="1.22.1";
+    info->version="1.25.0";
     return h->provide(TSM_SERVICE_VANILLA_UI_EXTENDER,TSM_VANILLA_UI_EXTENDER_VERSION,&api)?0:1;
 }
 // Problem reports can arrive late. Patch the main menu during startup.

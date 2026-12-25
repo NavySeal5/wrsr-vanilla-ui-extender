@@ -1,4 +1,4 @@
-# Vanilla UI Extender 1.22.1
+# Vanilla UI Extender 1.25.0
 
 Vanilla UI Extender adds [extra buttons](#extra-buttons), [left sidebar actions](SIDEBAR.md), construction categories, sections and buttons in Workers & Resources 1.2.0.9.
 It uses TesmioLoader API 4. Build with Visual Studio 2022 and PowerShell.
@@ -231,6 +231,26 @@ An absent or empty section or a position beyond its end skips that insertion.
 The loader log shows the number of applied requests. Custom sections follow
 the original sections. See [the demo](DEMO.md) for a working consumer.
 
+### Hide a native button
+
+Version 1.23 adds `hideNative`. It removes one native button, with its choices,
+from a native category when the game builds the menu.
+
+```cpp
+if (api && api->structSize >= offsetof(TsmVanillaUIExtenderApi, hideNative)
+                            + sizeof(api->hideNative) && api->hideNative) {
+    // The first argument is the category. The second argument is the native tool name.
+    int accepted = api->hideNative("heatpipes", "heating_pipe_small");
+}
+```
+
+Call it during TsmPluginStart. All plugins share a limit of 32 requests. A second
+request for the same button returns 1. The extender applies these requests after
+`registerNative`, so positions still refer to the original section. A section
+without buttons is removed. A category always keeps at least one button. Buttons
+of plugins are not removed. A button that does not exist only changes the count
+in the loader log. Make sure that your replacement works before you hide a button.
+
 ## Native integration
 
 For Steam build 26953348 the category builder runs from RVA 0x550B0 to
@@ -312,6 +332,52 @@ The game binds the first choice at RVA 0x54DF0. The native builder adds
 tool pointers with 0x20C00. The draw loop checks the list length at 0x9BB01.
 Both paths at 0x9BF50 and 0x9BFDD use the existing selection hook.
 
+### Columns of a choice group
+
+Version 1.23 adds `setChoiceColumns`. Without a call, the game selects the layout.
+Call it after `registerChoices` and before the game builds the menu.
+
+```cpp
+// Ten choices: two rows of five. The first five choices are the top row.
+if (api && api->structSize >= offsetof(TsmVanillaUIExtenderApi, setChoiceColumns)
+                            + sizeof(api->setChoiceColumns)
+        && api->setChoiceColumns) {
+    int accepted = api->setChoiceColumns(parentId, 5);
+}
+```
+
+Use 2 to 12 columns. The number of choices must be a multiple of the number of
+columns, with at most 12 rows. A second call replaces the value. The first row
+of the array is always the top row. This applies to groups that open up and to
+groups that open down. If the function returns 0, the game layout stays.
+
+The group builder calls the square root function at 0x9BB74. The first
+`setChoiceColumns` call redirects this call and keeps its previous target.
+
+### Last used choice on the button
+
+Version 1.24 adds `rememberChoice`. The button then behaves as a native group.
+Call it after `registerChoices` and before the game builds the menu.
+
+```cpp
+if (api && api->structSize >= offsetof(TsmVanillaUIExtenderApi, rememberChoice)
+                            + sizeof(api->rememberChoice)
+        && api->rememberChoice) {
+    int accepted = api->rememberChoice(parentId);
+}
+```
+
+- At the start, the button shows its own icon. A click opens the group.
+- After the player uses a choice, the button shows the icon of this choice.
+- A click on the button then uses this choice again. Its callback runs at the
+  next menu draw, and the group closes.
+- A second click while the tool of this choice is active clears the tool and
+  opens the group.
+- A new world load shows the button icon again.
+
+If the function returns 0, the button keeps its own icon. It uses the same
+call at 0x9BB74 as `setChoiceColumns`.
+
 ## Extra buttons
 
 Use `registerPlaceTab` in plugin Start for Economy and trade, List of vehicles
@@ -353,6 +419,7 @@ This function remains available to plugins that use version 1.5 or later.
 | Overlays | VUE_OVERLAYS | O |
 | Automatic vehicle replacement | VUE_REPLACEMENT | R |
 | Minimap resource column | VUE_MINIMAP | M |
+| Settings, "Other" row (since 1.25) | VUE_SETTINGS | S |
 
 ```cpp
 TsmSidebarAction action{sizeof(action), "example_report", L"Report", 10, openReport, nullptr};
@@ -369,12 +436,21 @@ Use 1 to 63 characters for each ID and title. Keep callbacks and contexts
 available until exit. A return value of zero indicates rejection.
 The lowest order comes first. The ID determines the order for equal values.
 
-The minimap has two slots. Lines has three. Other locations accept four buttons.
+The minimap has two slots. Lines has three. Settings has eight. Other locations accept four buttons.
 Economy buttons follow the last visible game tab. If the row is full, the
 other buttons use the title strip. Vehicles, Lines, Overlays and Replacement use the
 [game's icon rows](SIDEBAR.md#panel-controls). Vehicle modes that show
 only the first six tabs also hide the extra buttons.
 Older plugins that request location 6 or 7 get a return value of zero.
+
+Since 1.25, `VUE_SETTINGS` adds icon buttons to the "Other" row on the first page
+of the Settings panel. It accepts buttons only, not tabs. The buttons show only
+in a game, not in the settings of the title screen. For the title screen, use
+`registerMainMenuAction`. The icons follow the icons of the game. The row has five
+places in total. More icons go in rows below the page content. An icon that does
+not fit on the screen does not show. Versions before 1.25 return zero.
+Controller navigation does not work with these buttons.
+
 Test with your UI scale before release.
 
 ## Building action buttons

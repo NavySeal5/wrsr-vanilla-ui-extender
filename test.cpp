@@ -6,7 +6,13 @@ void nativeTests();
 void categoryTests();
 void sidebarTests();
 void choiceTests();
+void columnTests();
+void hideTests();
+void rememberTests();
 int main(){
+    columnTests();
+    hideTests();
+    rememberTests();
     choiceTests();
     sidebarTests();
     nativeTests();
@@ -278,4 +284,300 @@ void choiceTests(){
         }
     }
     puts("PASS optional third level, no duplicate parent, ordered choices, direct actions and rebuild");
+}
+void columnTests(){
+    Registry r;
+    auto click=[](void*){};
+    auto push=[](List*,Tool* const*){};
+    TsmVanillaUIExtenderItem parent{sizeof(parent),"ten","water","s",L"Section","gui/ten.png",0,10,click,nullptr};
+    char ids[24][8]{};
+    TsmVanillaUIExtenderChoice options[24]{};
+    for(int i=0;i<24;++i){
+        snprintf(ids[i],sizeof ids[i],"c%d",i);
+        options[i]={ids[i],"gui/c.png",click,nullptr};
+    }
+    assert(r.add(&parent)&&!r.setColumns("ten",5));
+    assert(r.attach("ten",options,10,push));
+    parent.id="twelve";parent.itemOrder=20;assert(r.add(&parent)&&r.attach("twelve",options+10,12,push));
+    assert(!r.setColumns(nullptr,5)&&!r.setColumns("absent",5)&&!r.setColumns("c0",5));
+    assert(!r.setColumns("ten",0)&&!r.setColumns("ten",1)&&!r.setColumns("ten",13));
+    assert(!r.setColumns("ten",3)&&!r.setColumns("ten",4));
+    Tool* ten=&r.buttons[0].tool;
+    Tool* choice=&r.choices[0].tool;
+    // No call: the game layout stays.
+    assert(!r.groupRows(ten,10)&&r.placedChoice(choice,ten,true)==choice);
+    assert(r.setColumns("ten",2)&&r.groupRows(ten,10)==5);
+    assert(r.setColumns("ten",5)&&r.setColumns("twelve",3));
+    r.seal();
+    assert(!r.setColumns("ten",2));
+    ten=&r.buttons[0].tool;
+    Tool* twelve=&r.buttons[1].tool;
+    assert(r.groupRows(ten,10)==2&&r.groupRows(twelve,12)==4);
+    assert(!r.groupRows(ten,12)&&!r.groupRows(nullptr,10));
+    // A choice on the button opens the same group.
+    assert(r.groupRows(choice,10)==2&&!r.groupRows(&r.choices[10].tool,10));
+    auto draw=[&r](Tool* open,int first,int i,bool up){
+        return int(reinterpret_cast<Choice*>(r.placedChoice(&r.choices[first+i].tool,open,up))-r.choices)-first;
+    };
+    constexpr int tenUp[]={5,6,7,8,9,0,1,2,3,4};
+    constexpr int twelveUp[]={9,10,11,6,7,8,3,4,5,0,1,2};
+    for(int i=0;i<10;++i)assert(draw(ten,0,i,false)==i&&draw(ten,0,i,true)==tenUp[i]);
+    for(int i=0;i<12;++i)assert(draw(twelve,10,i,false)==i&&draw(twelve,10,i,true)==twelveUp[i]);
+    // The open group is another one: no change.
+    assert(r.placedChoice(&r.choices[10].tool,ten,true)==&r.choices[10].tool);
+    assert(r.placedChoice(ten,ten,true)==ten&&r.placedChoice(&r.choices[0].tool,nullptr,true)==&r.choices[0].tool);
+    Registry large;
+    parent.id="large";assert(large.add(&parent));
+    TsmVanillaUIExtenderChoice many[26]{};
+    char names[26][8]{};
+    for(int i=0;i<26;++i){
+        snprintf(names[i],sizeof names[i],"m%d",i);
+        many[i]={names[i],"gui/m.png",click,nullptr};
+    }
+    assert(large.attach("large",many,26,push)&&!large.setColumns("large",2)&&!large.setColumns("large",13));
+    large.detach("large");
+    assert(large.attach("large",many,24,push)&&large.setColumns("large",2));
+    large.detach("large");
+    assert(large.attach("large",many,24,push)&&!large.groupRows(&large.buttons[0].tool,24));
+    puts("PASS choice columns, row count, row order for groups that open up or down");
+}
+void rememberTests(){
+    Registry r;
+    static int hits[24];
+    static Tool* active;
+    static Tool** game;
+    // The callback of a mod selects its own tool.
+    static Tool modTools[24];
+    auto click=[](void* p){
+        auto i=static_cast<int*>(p)-hits;
+        ++hits[i];
+        *game=&modTools[i];
+    };
+    game=&active;
+    static Tool* built[24];
+    static int builtCount;
+    auto bind=[](Item* item,Tool* tool,int,int){item->tool=tool;builtCount=0;};
+    auto push=[](List*,Tool* const* option){built[builtCount++]=*option;};
+    TsmVanillaUIExtenderItem parent{sizeof(parent),"one","water","s",L"Section","gui/one.png",0,10,[](void*){},nullptr};
+    char ids[24][8]{};
+    TsmVanillaUIExtenderChoice options[24]{};
+    for(int i=0;i<24;++i){
+        snprintf(ids[i],sizeof ids[i],"c%d",i);
+        options[i]={ids[i],"gui/c.png",click,hits+i};
+    }
+    assert(r.add(&parent)&&!r.setRemember("one"));
+    assert(r.attach("one",options,10,push));
+    parent.id="two";parent.itemOrder=20;assert(r.add(&parent)&&r.attach("two",options+10,6,push));
+    parent.id="plain";parent.itemOrder=30;assert(r.add(&parent)&&r.attach("plain",options+16,4,push));
+    parent.id="direct";parent.itemOrder=40;assert(r.add(&parent)&&!r.setRemember("direct"));
+    assert(!r.setRemember(nullptr)&&!r.setRemember("absent")&&!r.setRemember("c0"));
+    assert(r.setRemember("one")&&r.setRemember("one")&&r.setRemember("two"));
+    assert(r.setColumns("one",5));
+    r.beginMenu();
+    assert(!r.setRemember("plain"));
+    Item one{},two{},plain{};
+    r.bindButton(one,r.buttons[0],0,0,bind);
+    r.bindButton(two,r.buttons[1],0,0,bind);
+    r.bindButton(plain,r.buttons[2],0,0,bind);
+    auto choice=[&r](int i){return &r.choices[i].tool;};
+    // The game writes a pressed tool before the draw returns.
+    auto press=[&r](Tool* tool,bool inGroup,Item* open){
+        const Tool* before=active;
+        active=tool;
+        assert(!r.dispatch(tool,active,true,inGroup,before,open));
+    };
+    // One frame of an open group. Returns the drawn tools.
+    Tool* drawn[24]{};
+    auto frame=[&](Item& open,int first,int n,bool up){
+        r.beginGroup(open.tool,float(n));
+        for(int i=0;i<n;++i){
+            const bool inGroup=r.takeGroupDraw();
+            assert(inGroup);
+            drawn[i]=r.placedChoice(choice(first+i),open.tool,up);
+        }
+        assert(!r.takeGroupDraw());
+    };
+    // The first click on the icon of the button does nothing.
+    Tool* face=one.tool;
+    press(face,false,nullptr);
+    assert(!active&&!r.pending&&one.tool==face);
+    // Level 3 click in mirrored rows: the face gets the drawn tool.
+    frame(one,0,10,true);
+    assert(drawn[1]==choice(6));
+    press(drawn[1],true,&one);
+    assert(one.tool==choice(6)&&hits[6]==1&&active==&modTools[6]&&!r.pending);
+    assert(r.buttons[0].lastActive==&modTools[6]);
+    // The group keeps its layout with the choice as the face.
+    assert(r.groupRows(one.tool,10)==2);
+    frame(one,0,10,true);
+    assert(drawn[0]==choice(5)&&drawn[5]==choice(0));
+    // The face is a level 2 draw: it is not mirrored and not part of the group.
+    assert(!r.takeGroupDraw());
+    // A second click while the tool is active only clears.
+    press(one.tool,false,nullptr);
+    assert(!active&&!r.pending&&hits[6]==1);
+    // A click after the tool was cancelled runs the choice at the next draw.
+    press(one.tool,false,nullptr);
+    assert(!active&&r.pending==&r.choices[6]&&hits[6]==1);
+    auto next=r.takePending();
+    assert(next&&!r.takePending());
+    r.run(*next,active);
+    assert(hits[6]==2&&active==&modTools[6]&&one.tool==choice(6));
+    // Another parent has its own state.
+    press(two.tool,false,nullptr);
+    assert(!r.pending&&active==nullptr);
+    frame(two,10,6,false);
+    press(drawn[2],true,&two);
+    assert(two.tool==choice(12)&&one.tool==choice(6)&&hits[12]==1);
+    assert(r.buttons[1].lastActive==&modTools[12]&&r.buttons[0].lastActive==&modTools[6]);
+    // A click after another tool was selected runs again.
+    press(one.tool,false,nullptr);
+    assert(r.pending==&r.choices[6]);
+    r.run(*r.takePending(),active);
+    assert(hits[6]==3&&active==&modTools[6]);
+    // The record of another button does not change.
+    frame(one,0,10,false);
+    press(drawn[2],true,&two);
+    assert(two.tool==choice(12)&&one.tool==choice(6)&&hits[2]==1);
+    // No click: nothing runs.
+    active=one.tool;
+    assert(!r.dispatch(one.tool,active,false,false,nullptr,nullptr)&&!active&&!r.pending);
+    // Without rememberChoice the behaviour does not change.
+    Tool* plainFace=plain.tool;
+    r.beginGroup(plain.tool,4);
+    assert(!r.takeGroupDraw());
+    press(choice(17),true,&plain);
+    assert(hits[17]==1&&plain.tool==plainFace&&!r.pending&&!r.buttons[2].lastActive);
+    // A wrong number of choices starts no group.
+    r.beginGroup(one.tool,6);
+    assert(!r.takeGroupDraw());
+    // apply() twice does not add a second button when the face is a choice.
+    {
+        static Item list[32];
+        auto at=reinterpret_cast<uintptr_t>(list);
+        list[0]=one;
+        List entries{at,at+sizeof(Item),at+sizeof list};
+        int names[1]={waterTitle},stops[1]={1};
+        auto n=reinterpret_cast<uintptr_t>(names);
+        auto s=reinterpret_cast<uintptr_t>(stops);
+        List titles{n,n+4,n+4},ends{s,s+4,s+4};
+        auto noPush=[](List*,Item*){assert(false);};
+        auto noInt=[](List*,const int*){assert(false);};
+        assert(r.apply(*lookup("water"),entries,titles,ends,noPush,bind,noInt)==0);
+        assert(entries.end==at+sizeof(Item)&&stops[0]==1);
+    }
+    // A new menu build resets the state.
+    press(one.tool,false,nullptr);
+    active=nullptr;
+    press(one.tool,false,nullptr);
+    assert(r.pending);
+    r.beginGroup(one.tool,10);
+    r.beginMenu();
+    assert(!r.pending&&!r.groupDraws&&!r.buttons[0].lastActive&&!r.buttons[1].lastActive);
+    r.bindButton(one,r.buttons[0],0,0,bind);
+    assert(one.tool==face);
+    // detach clears the request.
+    Registry d;
+    parent.id="one";assert(d.add(&parent)&&d.attach("one",options,10,push)&&d.setRemember("one"));
+    d.detach("one");
+    assert(!d.buttons[0].remember&&d.attach("one",options,10,push)&&!d.buttons[0].remember);
+    puts("PASS last used choice on the button, deferred level 2 click, second click and reset");
+}
+void hideTests(){
+    static Tool stock[6]{};
+    const char* stockNames[6]={"a","b","c","d","e","f"};
+    for(int i=0;i<6;++i)strcpy_s(stock[i].name,stockNames[i]);
+    static Item pool[2][16];
+    auto push=[](List* v,Item* item){
+        auto bytes=v->end-v->begin;
+        auto dest=pool[bytes/sizeof(Item)%2];
+        memcpy(dest,reinterpret_cast<void*>(v->begin),bytes);
+        dest[bytes/sizeof(Item)]=*item;
+        auto at=reinterpret_cast<uintptr_t>(dest);
+        *v={at,at+bytes+sizeof(Item),at+16*sizeof(Item)};
+    };
+    auto bind=[](Item* item,Tool* t,int g,int f){item->tool=t;item->group=g;item->flags=f;};
+    auto pushInt=[](List* v,const int* n){assert(v->end+4<=v->limit);memcpy(reinterpret_cast<void*>(v->end),n,4);v->end+=4;};
+    const Category& water=*lookup("water");
+    Item items[6]{};
+    int names[4]{},stops[4]{};
+    List entries{},titles{},ends{};
+    // Sections: a b c | d | e f
+    auto build=[&](int n=6){
+        for(int i=0;i<6;++i){items[i]={};items[i].tool=stock+i;items[i].flags=i;}
+        auto at=reinterpret_cast<uintptr_t>(items);
+        entries={at,at+n*sizeof(Item),at+sizeof items};
+        names[0]=11;names[1]=22;names[2]=33;
+        stops[0]=n<3?n:3;stops[1]=4;stops[2]=6;
+        const size_t sections=n<=3?1:3;
+        at=reinterpret_cast<uintptr_t>(names);titles={at,at+sections*4,at+sizeof names};
+        at=reinterpret_cast<uintptr_t>(stops);ends={at,at+sections*4,at+sizeof stops};
+    };
+    auto order=[&](const char* wanted){
+        auto a=reinterpret_cast<Item*>(entries.begin);
+        size_t n=(entries.end-entries.begin)/sizeof(Item);
+        if(n!=strlen(wanted))return false;
+        for(size_t i=0;i<n;++i)if(a[i].tool->name[0]!=wanted[i]||a[i].flags!=wanted[i]-'a')return false;
+        return true;
+    };
+    auto hide=[&](std::initializer_list<const char*> buttons,int removed,const char* wanted){
+        Registry r;
+        for(auto name:buttons)assert(r.addHidden("water",name));
+        build();
+        assert(r.hide(water,entries,titles,ends)==removed&&order(wanted));
+        // A second call finds nothing.
+        assert(r.hide(water,entries,titles,ends)==0&&order(wanted));
+        // The game builds the menu again on each world load.
+        build();
+        assert(r.hide(water,entries,titles,ends)==removed&&order(wanted));
+    };
+    hide({"b"},1,"acdef");
+    assert(stops[0]==2&&stops[1]==3&&stops[2]==5&&ends.end-ends.begin==12);
+    hide({"a"},1,"bcdef");
+    assert(stops[0]==2&&stops[1]==3&&stops[2]==5);
+    hide({"f"},1,"abcde");
+    assert(stops[0]==3&&stops[1]==4&&stops[2]==5);
+    hide({"d"},1,"abcef");
+    assert(ends.end-ends.begin==8&&titles.end-titles.begin==8);
+    assert(names[0]==11&&names[1]==33&&stops[0]==3&&stops[1]==5);
+    hide({"e","f"},2,"abcd");
+    assert(ends.end-ends.begin==8&&names[1]==22&&stops[1]==4);
+    hide({"zz"},0,"abcdef");
+    hide({"zz","c"},1,"abdef");
+    {
+        Registry r;
+        assert(r.addHidden("water","a")&&r.addHidden("water","b"));
+        build(2);
+        assert(r.hide(water,entries,titles,ends)==1&&order("b")&&stops[0]==1);
+        build();stops[2]=5;
+        assert(r.hide(water,entries,titles,ends)==-1&&order("abcdef"));
+    }
+    {
+        Registry r;
+        assert(!r.addHidden("absent","a")&&!r.addHidden("water","")&&!r.addHidden(nullptr,"a")&&
+               !r.addHidden("water",nullptr));
+        char name[65]{};memset(name,'x',64);
+        assert(!r.addHidden("water",name));name[63]=0;assert(r.addHidden("water",name));
+        assert(r.addHidden("water",name)&&r.hiddenCount==1);
+        for(int i=1;i<32;++i){snprintf(name,sizeof name,"n%d",i);assert(r.addHidden("roads",name));}
+        assert(!r.addHidden("water","late")&&r.addHidden("roads","n1")&&r.hiddenCount==32);
+        assert(r.hiddenIn(water)==1&&r.hiddenIn(*lookup("roads"))==31);
+        r.seal();assert(!r.addHidden("roads","n1"));
+    }
+    {
+        // registerNative positions refer to the original section. Own buttons stay.
+        Registry r;
+        TsmVanillaUIExtenderItem p{sizeof(p),"own","water",nullptr,nullptr,"gui/demo.png",0,10,[](void*){},nullptr};
+        assert(r.add(&p,waterTitle,2));
+        assert(r.addHidden("water","a")&&r.addHidden("water","b")&&r.addHidden("water","own"));
+        for(int pass=0;pass<2;++pass){
+            build();names[0]=waterTitle;
+            assert(r.apply(water,entries,titles,ends,push,bind,pushInt)==1);
+            assert(r.hide(water,entries,titles,ends)==2);
+            auto a=reinterpret_cast<Item*>(entries.begin);
+            assert((entries.end-entries.begin)/sizeof(Item)==5&&stops[0]==2&&stops[2]==5);
+            assert(!strcmp(a[0].tool->name,"own")&&a[1].tool==stock+2&&a[4].tool==stock+5);
+        }
+    }
+    puts("PASS hidden native buttons, section removal, limits, rebuild and native positions");
 }

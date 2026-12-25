@@ -42,7 +42,10 @@ typedef struct TsmVanillaUIExtenderChoice {
 } TsmVanillaUIExtenderChoice;
 enum VuePlace {
     VUE_ECONOMY, VUE_VEHICLES, VUE_LINES, VUE_OVERLAYS, VUE_REPLACEMENT,
-    VUE_MINIMAP, VUE_PLACE_COUNT  // IDs 6 and 7 are retired. Do not reuse them.
+    VUE_MINIMAP, VUE_PLACE_COUNT,  // IDs 6 and 7 are retired. Do not reuse them.
+    // Since 1.25. Buttons only (registerPlaceAction). The "Other" row on the first page of the
+    // Settings panel in a game. Older versions return 0.
+    VUE_SETTINGS=8
 };
 // Since 1.16. Drawing tools for one callback. Use the pointer only during that call.
 // Positions and sizes are in the drawing coordinates of the frame. Colours are 0xAARRGGBB.
@@ -218,4 +221,17 @@ typedef struct TsmVanillaUIExtenderApi {
     // Returns 1 if the file was found. Returns 0 for an invalid id or path, a missing file or
     // a late call. You can use it to check that an icon exists.
     int (*useIcon)(const char* id,const char* path);
+    // Since 1.23. Set the number of columns (2..12) of the choices of one button. The number
+    // of choices must be a multiple of it, with at most 12 rows. Call it after registerChoices,
+    // before the game builds the menu. The first row of the array is always the top row.
+    // A second call replaces the value. Without a call the game layout stays.
+    int (*setChoiceColumns)(const char* parentId,unsigned columns);
+    // Since 1.23. Remove one native button, with its choices, from a native category when the
+    // game builds the menu. The button name has 1..63 characters. Maximum 32 requests.
+    int (*hideNative)(const char* category,const char* button);
+    // Since 1.24. The button shows the choice that the player used last, as native groups do.
+    // A click on the button then uses this choice again. A second click while its tool is
+    // active opens the group. Call it after registerChoices, before the game builds the menu.
+    // The first icon is the icon of the button. A new world load resets it.
+    int (*rememberChoice)(const char* parentId);
 } TsmVanillaUIExtenderApi;

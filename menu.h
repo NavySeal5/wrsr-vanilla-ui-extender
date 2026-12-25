@@ -49,6 +49,14 @@ struct Button {
     int sectionOrder{},itemOrder{};
     void (*click)(void*){};
     void* context{};
+    int columns{}; // 0 keeps the game layout of the choices.
+    bool remember{}; // The face of the button shows the last used choice.
+    const Tool* lastActive{}; // The active tool after the last use of a choice.
+};
+// One native button that the menu build removes.
+struct Hidden {
+    const Category* category{};
+    char button[64]{};
 };
 constexpr int categoryBase=titleBase+0x100;
 struct NewCategory {
@@ -125,8 +133,118 @@ struct Registry {
         for(int i=0;i<count;++i)
             if(!strcmp(buttons[i].tool.name,id)&&buttons[i].choiceCount){
                 used-=buttons[i].choiceCount;
-                buttons[i].firstChoice=buttons[i].choiceCount=0;
+                buttons[i].firstChoice=buttons[i].choiceCount=buttons[i].columns=0;
+                buttons[i].remember=false;
+                buttons[i].lastActive=nullptr;
+                pending=nullptr;
+                groupDraws=0;
             }
+    }
+    // The choices must fill 1..12 complete rows of 2..12 columns.
+    Button* columnTarget(const char* id,unsigned columns){
+        if(sealed||!id||columns<2||columns>12)return nullptr;
+        for(int i=0;i<count;++i){
+            auto& b=buttons[i];
+            if(strcmp(b.tool.name,id))continue;
+            unsigned n=unsigned(b.choiceCount);
+            return n&&!(n%columns)&&n/columns<=12?&b:nullptr;
+        }
+        return nullptr;
+    }
+    bool setColumns(const char* id,unsigned columns){
+        auto b=columnTarget(id,columns);
+        if(b)b->columns=int(columns);
+        return b!=nullptr;
+    }
+    Button* rememberTarget(const char* id){
+        if(sealed||!id)return nullptr;
+        for(int i=0;i<count;++i)
+            if(!strcmp(buttons[i].tool.name,id))return buttons[i].choiceCount?buttons+i:nullptr;
+        return nullptr;
+    }
+    bool setRemember(const char* id){
+        auto b=rememberTarget(id);
+        if(b)b->remember=true;
+        return b!=nullptr;
+    }
+    // The button of this tool: its own tool or one of its choices.
+    Button* owner(const Tool* tool){
+        for(int i=0;i<count;++i){
+            auto& b=buttons[i];
+            if(&b.tool==tool)return &b;
+            for(int j=0;j<b.choiceCount;++j)
+                if(&choices[b.firstChoice+j].tool==tool)return &b;
+        }
+        return nullptr;
+    }
+    // The button with columns that owns the open group, or null.
+    const Button* columnGroup(const Tool* open){
+        auto b=owner(open);
+        return b&&b->columns?b:nullptr;
+    }
+    // The game gets the number of rows from the square root of the number of choices.
+    // Return the wanted number of rows, or 0 to keep the game calculation.
+    int groupRows(const Tool* open,float choiceCount){
+        auto b=columnGroup(open);
+        return b&&float(b->choiceCount)==choiceCount?b->choiceCount/b->columns:0;
+    }
+    // The first row of a group that opens up is the lowest one. Mirror the rows.
+    static int mirroredChoice(int index,int choiceCount,int columns){
+        return (choiceCount/columns-1-index/columns)*columns+index%columns;
+    }
+    // The tool to draw at the position that the game gives to this tool.
+    Tool* placedChoice(Tool* tool,const Tool* open,bool opensUp){
+        auto b=columnGroup(open);
+        if(!b||!opensUp)return tool;
+        for(int i=0;i<b->choiceCount;++i)
+            if(&choices[b->firstChoice+i].tool==tool)
+                return &choices[b->firstChoice+mirroredChoice(i,b->choiceCount,b->columns)].tool;
+        return tool;
+    }
+    int groupDraws{}; // Draws of the open group that the game has still to do.
+    Choice* pending{}; // A level 2 click. It runs at the next draw.
+    // The game calls this directly before it draws the choices of the open group.
+    void beginGroup(const Tool* open,float choiceCount){
+        auto b=owner(open);
+        groupDraws=b&&(b->columns||b->remember)&&float(b->choiceCount)==choiceCount?b->choiceCount:0;
+    }
+    // True if this draw is a choice of the open group (level 3).
+    bool takeGroupDraw(){
+        if(groupDraws<=0)return false;
+        --groupDraws;
+        return true;
+    }
+    Choice* takePending(){
+        auto c=pending;
+        pending=nullptr;
+        return c;
+    }
+    // The callback can select a tool. Keep it to find a second click on the face.
+    void run(Choice& c,Tool*& selected){
+        c.click(c.context);
+        auto b=owner(&c.tool);
+        if(b&&b->remember)b->lastActive=selected;
+    }
+    Hidden hidden[32]{};
+    int hiddenCount{};
+    bool addHidden(const char* category,const char* button){
+        if(sealed||!category||!button||!*button||strlen(button)>=64)return false;
+        auto target=lookup(category);
+        if(!target)return false;
+        for(int i=0;i<hiddenCount;++i)
+            if(hidden[i].category==target&&!strcmp(hidden[i].button,button))return true;
+        if(hiddenCount==32)return false;
+        auto& h=hidden[hiddenCount++];
+        h.category=target;
+        strcpy_s(h.button,button);
+        return true;
+    }
+    // Remove the last entry. For a failed installation.
+    void dropHidden(){--hiddenCount;}
+    int hiddenIn(const Category& category) const {
+        int n=0;
+        for(int i=0;i<hiddenCount;++i)if(hidden[i].category==&category)++n;
+        return n;
     }
     Button buttons[64]{};
     int count{};
@@ -170,6 +288,9 @@ struct Registry {
         // icon only when the pointer is null. Tools survive world reloads.
         for(int i=0;i<count;++i)buttons[i].tool.texture=nullptr;
         for(int i=0;i<used;++i)choices[i].tool.texture=nullptr;
+        for(int i=0;i<count;++i)buttons[i].lastActive=nullptr;
+        pending=nullptr;
+        groupDraws=0;
     }
     void seal(){
         if(sealed)return;
@@ -195,7 +316,10 @@ struct Registry {
         for(int i=0;i<count;++i)if(&buttons[i].tool==tool)return buttons+i;
         return nullptr;
     }
-    bool dispatch(Tool* tool,Tool*& selected,bool clicked){
+    // inGroup: a level 3 draw. before: the selected tool before the draw.
+    // open: the menu record of the open group, or null.
+    bool dispatch(Tool* tool,Tool*& selected,bool clicked,bool inGroup=false,
+                  const Tool* before=nullptr,Item* open=nullptr){
         auto b=find(tool);
         if(!b){
             // A false return prevents the game from replacing the parent
@@ -207,7 +331,18 @@ struct Registry {
             auto& c=choices[(at-first)/sizeof(Choice)];
             if(selected==tool){
                 selected=nullptr;
-                if(clicked)c.click(c.context);
+                if(!clicked)return false;
+                auto parent=owner(tool);
+                if(!parent||!parent->remember)c.click(c.context);
+                else if(inGroup){
+                    // As in native groups, the face gets the choice.
+                    if(open&&owner(open->tool)==parent)open->tool=tool;
+                    run(c,selected);
+                }else if(!before||before!=parent->lastActive){
+                    // The game clears the selected tool after this draw.
+                    pending=&c;
+                }
+                // Else a second click: the game clears the tool and opens the group.
             }
             return false;
         }
@@ -265,15 +400,66 @@ struct Registry {
         }
         return added;
     }
-    int apply(const Category& category,List& items,List& titles,List& ends,
-              Append push,Bind bind,PushInt pushInt){
-        seal();
+    static bool validLists(List items,List titles,List ends){
         auto valid=[](List v,size_t stride){
             return v.begin&&v.begin%(stride==4?4:8)==0&&v.end>v.begin&&v.end<=v.limit&&
                    (v.end-v.begin)%stride==0&&v.end-v.begin<=128*stride;
         };
-        if(!valid(items,sizeof(Item))||!valid(titles,4)||!valid(ends,4)||
-           titles.end-titles.begin!=ends.end-ends.begin)return -1;
+        return valid(items,sizeof(Item))&&valid(titles,4)&&valid(ends,4)&&
+               titles.end-titles.begin==ends.end-ends.begin;
+    }
+    static bool validSections(const int* names,const int* stops,int sections,int n){
+        if(stops[sections-1]!=n)return false;
+        for(int j=0;j<sections;++j){
+            if(stops[j]<(j?stops[j-1]:0)||stops[j]>n)return false;
+            for(int k=0;k<j;++k)if(names[j]==names[k])return false;
+        }
+        return true;
+    }
+    // Remove the requested native buttons of one category. Call it after apply, because
+    // the positions of registerNative refer to the original sections. Returns the number
+    // of removed buttons, or -1 for an invalid layout.
+    // The choices allocation of a removed record is not freed. The game builds the menu
+    // again at each world load, thus only a few bytes stay allocated.
+    int hide(const Category& category,List& items,List& titles,List& ends){
+        seal();
+        if(!validLists(items,titles,ends))return -1;
+        auto names=reinterpret_cast<int*>(titles.begin);
+        auto stops=reinterpret_cast<int*>(ends.begin);
+        int sections=int((ends.end-ends.begin)/4);
+        int n=int((items.end-items.begin)/sizeof(Item));
+        if(!validSections(names,stops,sections,n))return -1;
+        auto entries=reinterpret_cast<Item*>(items.begin);
+        int removed=0;
+        for(int h=0;h<hiddenCount;++h){
+            if(hidden[h].category!=&category)continue;
+            int i=0;
+            while(i<n&&(!entries[i].tool||owner(entries[i].tool)||
+                        strncmp(entries[i].tool->name,hidden[h].button,sizeof(Tool::name))))++i;
+            // The category keeps at least one button.
+            if(i==n||n==1)continue;
+            memmove(entries+i,entries+i+1,(n-i-1)*sizeof(Item));
+            --n;++removed;
+            items.end-=sizeof(Item);
+            int section=-1;
+            for(int j=0;j<sections;++j)
+                if(stops[j]>i){
+                    if(section<0)section=j;
+                    --stops[j];
+                }
+            if(stops[section]==(section?stops[section-1]:0)){
+                memmove(names+section,names+section+1,(sections-section-1)*4);
+                memmove(stops+section,stops+section+1,(sections-section-1)*4);
+                --sections;
+                titles.end-=4;ends.end-=4;
+            }
+        }
+        return removed;
+    }
+    int apply(const Category& category,List& items,List& titles,List& ends,
+              Append push,Bind bind,PushInt pushInt){
+        seal();
+        if(!validLists(items,titles,ends))return -1;
         auto names=reinterpret_cast<const int*>(titles.begin);
         auto stops=reinterpret_cast<int*>(ends.begin);
         int sections=int((ends.end-ends.begin)/4);
@@ -281,13 +467,9 @@ struct Registry {
         int requested=0;
         for(int i=0;i<count;++i)if(buttons[i].category==&category)++requested;
         if(!requested)return 0;
-        if(stops[sections-1]!=n||n+requested>128)return -1;
-        for(int j=0;j<sections;++j){
-            if(stops[j]<(j?stops[j-1]:0)||stops[j]>n)return -1;
-            for(int k=0;k<j;++k)if(names[j]==names[k])return -1;
-        }
+        if(!validSections(names,stops,sections,n)||n+requested>128)return -1;
         auto entries=reinterpret_cast<Item*>(items.begin);
-        for(int i=0;i<n;++i)if(find(entries[i].tool))return 0;
+        for(int i=0;i<n;++i)if(owner(entries[i].tool))return 0;
         int added=0;
         for(int j=0;j<sections;++j){
             int start=j?stops[j-1]:0;
