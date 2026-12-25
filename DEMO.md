@@ -137,6 +137,21 @@ be below or above the terrain. With an extender older than 1.18 the height is 0.
 
 The position stays after you load a different republic, until a demo section draws.
 
+### Line load test
+
+The **Map lines** button in **Demo - Building details** selects 0, 1000 or 10,000
+extra lines. Each click selects the next value. The start value is 0. The button
+is not in the **Economy and trade** tab. The layer `vue_demo.load` draws the lines
+in one call. Each line is 0.8 m long, and all lines are in the square.
+
+The demo measures the time between two frames and the time of the line call.
+It shows the average of 120 frames below **Demo map layer**, or **measuring**
+before the first average. After a change of the count, it does not use the first
+30 frames. It does not use an interval that is longer than 1 s. It writes a maximum
+of three `Vanilla UI Extender Demo map lines=` lines to the loader log after each
+change. The check is in section 5 of [IN-GAME-CHECKLIST.md](IN-GAME-CHECKLIST.md).
+This test was not done in the game yet.
+
 ## Construction menu
 
 Find the blue list icon after Terrain tools.

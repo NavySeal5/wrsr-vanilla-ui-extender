@@ -4,6 +4,7 @@
 #include <cwchar>
 #include "tesmio_api.h"
 #include "vanilla_ui_extender_api.h"
+#include "demo_load.h"
 
 namespace {
 const TsmHost* host;
@@ -103,6 +104,25 @@ template<class Frame> void drawTools(const Frame* f,const TsmCanvas* c,float y,C
 // Sections and map layers run on the game thread, so no lock is necessary.
 struct MapPosition {bool known;float x,y,z;} position{};
 constexpr float squareHalf=50;
+// Line load test. A button in the building section selects the number of map lines.
+int loadStep{};
+LoadMeter meter;
+constexpr float loadHeight=40;
+TsmMapLine loadLines[loadCounts[loadSteps-1]];
+struct {int count;float x,y,z;} built{};
+long long ticks(){
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    return now.QuadPart;
+}
+void drawLoadButton(const TsmBuildingFrame* f,const TsmCanvas* c,float y){
+    wchar_t label[32]{};
+    swprintf_s(label,L"Map lines: %d",loadCounts[loadStep]);
+    if(c->button(c,f->x+12*f->scale,y,180*f->scale,32*f->scale,label)){
+        loadStep=(loadStep+1)%loadSteps;
+        meter.reset();
+    }
+}
 void remember(const TsmBuildingFrame* f){
     // The height exists since 1.18.
     const bool height=f->structSize>=offsetof(TsmBuildingFrame,mapY)+sizeof(f->mapY);
@@ -111,6 +131,10 @@ void remember(const TsmBuildingFrame* f){
 int hasPosition(void*){return position.known;}
 void drawSquare(const TsmMapFrame* f,void*){
     if(!position.known||f->structSize<offsetof(TsmMapFrame,lines)+sizeof(f->lines))return;
+    // This layer draws also with no load lines. Thus the count 0 gives a baseline.
+    if(meter.frame(ticks()))
+        host->log("Vanilla UI Extender Demo map lines=%d frame=%.2f ms lines call=%.3f ms",
+                  loadCounts[loadStep],meter.frameMs,meter.callMs);
     const float l=position.x-squareHalf,r=position.x+squareHalf;
     const float n=position.z-squareHalf,far_=position.z+squareHalf,y=position.y;
     const TsmMapLine outline[]={
@@ -124,6 +148,32 @@ void drawLabel(const TsmMapFrame* f,void*){
     if(!position.known||f->structSize<offsetof(TsmMapFrame,toScreen)+sizeof(f->toScreen)||
        !f->toScreen(f,position.x,position.y,position.z,&x,&y))return;
     f->print(f->manager,f->font,x,y,0xffffffffU,L"%ls",L"Demo map layer");
+    wchar_t buffer[96]=L"measuring";
+    if(meter.windows)
+        swprintf_s(buffer,L"%d lines: frame %.2f ms, lines call %.3f ms",
+                   loadCounts[loadStep],meter.frameMs,meter.callMs);
+    f->print(f->manager,f->font,x,y+20*f->scale,0xffffffffU,L"%ls",buffer);
+}
+int hasLoad(void*){return position.known&&loadCounts[loadStep];}
+// Short lines in rows and columns that fill the square.
+void buildLoad(int count){
+    const int columns=count>1000?100:25,rows=count/columns;
+    const float width=2*squareHalf/columns,depth=2*squareHalf/rows;
+    for(int i=0;i<count;++i){
+        const float x=position.x-squareHalf+(i%columns+.5f)*width;
+        const float z=position.z-squareHalf+(i/columns+.5f)*depth;
+        loadLines[i]={x-.4f,position.y,z,x+.4f,position.y,z,2,0xff00ffffU};
+    }
+    built={count,position.x,position.y,position.z};
+}
+void drawLoad(const TsmMapFrame* f,void*){
+    if(!hasLoad(nullptr)||f->structSize<offsetof(TsmMapFrame,lines)+sizeof(f->lines))return;
+    const int count=loadCounts[loadStep];
+    // Build only after a change, so that the build time is not in the measurement.
+    if(built.count!=count||built.x!=position.x||built.y!=position.y||built.z!=position.z)buildLoad(count);
+    const long long start=ticks();
+    f->lines(f,loadLines,count);
+    meter.call(ticks()-start);
 }
 float buildingDetails(const TsmBuildingFrame* f,void*){
     remember(f);
@@ -145,6 +195,8 @@ float buildingDetails(const TsmBuildingFrame* f,void*){
     if(auto c=tools(f)){
         drawTools(f,c,f->y+text.height,sectionCounter);
         text.height+=toolsHeight*f->scale;
+        drawLoadButton(f,c,f->y+text.height);
+        text.height+=loadHeight*f->scale;
     }
     return text.height;
 }
@@ -216,9 +268,13 @@ void registerShared(const TsmVanillaUIExtenderApi* api){
     }else host->log("Vanilla UI Extender Demo needs version 1.16 for drawing tools.");
     if(api->structSize>=offsetof(TsmVanillaUIExtenderApi,registerMapLayer)+sizeof(api->registerMapLayer)&&
        api->registerMapLayer){
+        LARGE_INTEGER frequency;
+        QueryPerformanceFrequency(&frequency);
+        meter.frequency=frequency.QuadPart;
         const TsmMapLayer layers[]={
             {sizeof(TsmMapLayer),"vue_demo.square",VUE_MAP_BELOW_UI,100,hasPosition,drawSquare,nullptr},
-            {sizeof(TsmMapLayer),"vue_demo.label",VUE_MAP_ABOVE_UI,100,hasPosition,drawLabel,nullptr}
+            {sizeof(TsmMapLayer),"vue_demo.label",VUE_MAP_ABOVE_UI,100,hasPosition,drawLabel,nullptr},
+            {sizeof(TsmMapLayer),"vue_demo.load",VUE_MAP_BELOW_UI,110,hasLoad,drawLoad,nullptr}
         };
         for(const auto& layer:layers)
             if(!api->registerMapLayer(&layer))host->log("Vanilla UI Extender Demo rejected map layer %s",layer.id);

@@ -6,6 +6,7 @@
 #include <cmath>
 #include "tesmio_api.h"
 #include "places.h"
+#include "demo_load.h"
 
 static menu::Registry registry;
 static menu::Sidebar sidebar;
@@ -41,7 +42,7 @@ static TsmProblem reported{};
 static std::wstring reportedMod,reportedReason;
 static HANDLE reportDone;
 static int dialogCount;
-static TsmMapLayer layers[2];
+static TsmMapLayer layers[3];
 static const void* consume(const char* name,unsigned version){
     assert(!strcmp(name,TSM_SERVICE_VANILLA_UI_EXTENDER)&&version==1);
     static TsmVanillaUIExtenderApi api{sizeof(api),[](const TsmVanillaUIExtenderItem* p){return int(registry.add(p));},
@@ -97,7 +98,7 @@ static const void* consume(const char* name,unsigned version){
         return 7;
     };
     api.registerMapLayer=[](const TsmMapLayer* p){
-        assert(layerCount<2&&p->structSize==sizeof(*p)&&p->draw&&p->visible);
+        assert(layerCount<3&&p->structSize==sizeof(*p)&&p->draw&&p->visible);
         layers[layerCount++]=*p;
         return 1;
     };
@@ -117,8 +118,8 @@ static const void* consume(const char* name,unsigned version){
 }
 // A canvas that records the calls of the demo.
 static int fills,strokes,images,buttons,tooltips,texts;
-static bool click,over;
-static std::wstring lastText;
+static bool click,over,clickLoad;
+static std::wstring lastText,loadLabel;
 static void anyPrint(void*,void*,float,float,unsigned,const wchar_t* format,...){
     va_list args;
     va_start(args,format);
@@ -132,7 +133,12 @@ static const TsmCanvas canvas{sizeof(TsmCanvas),1,
     [](const TsmCanvas*,int texture,float,float,float,float,unsigned){assert(texture==7);++images;},
     [](const TsmCanvas*,float,float,float,float){return int(over);},
     [](const TsmCanvas*,float,float,float,float){return 0;},
-    [](const TsmCanvas*,float,float,float,float,const wchar_t* label){assert(label&&*label);++buttons;return int(click);},
+    [](const TsmCanvas*,float,float,float,float,const wchar_t* label){
+        assert(label&&*label);++buttons;
+        if(wcsncmp(label,L"Map lines: ",11))return int(click);
+        loadLabel=label;
+        return int(clickLoad);
+    },
     [](const TsmCanvas*,const wchar_t* text){assert(text&&*text);++tooltips;}};
 static void testTools(const TsmBuildingSection& details,const menu::Place& economy){
     TsmBuildingFrame f{};
@@ -140,10 +146,11 @@ static void testTools(const TsmBuildingSection& details,const menu::Place& econo
     const float plain=details.draw(&f,nullptr);
     f.canvas=&canvas;
     fills=strokes=images=buttons=tooltips=0;logged.clear();
-    assert(details.draw(&f,nullptr)==plain+95*2);
-    assert(fills==1&&strokes==1&&images==1&&buttons==1&&!tooltips&&lastText==L"Button clicks: 0"&&logged.empty());
+    assert(details.draw(&f,nullptr)==plain+135*2);
+    assert(loadLabel==L"Map lines: 0");
+    assert(fills==1&&strokes==1&&images==1&&buttons==2&&!tooltips&&lastText==L"Button clicks: 0"&&logged.empty());
     click=over=true;
-    assert(details.draw(&f,nullptr)==plain+95*2&&tooltips==1&&lastText==L"Button clicks: 1");
+    assert(details.draw(&f,nullptr)==plain+135*2&&tooltips==1&&lastText==L"Button clicks: 1");
     assert(logged.find("button in building section count=1")!=std::string::npos);
     click=over=false;
     details.draw(&f,nullptr);
@@ -156,18 +163,147 @@ static void testTools(const TsmBuildingSection& details,const menu::Place& econo
     tab.structSize=sizeof tab;tab.place=VUE_ECONOMY;tab.x=112;tab.y=50;tab.scale=1;tab.print=anyPrint;
     tab.canvas=&canvas;
     auto& action=economy.entries.actions[0];
-    click=true;logged.clear();
+    click=true;logged.clear();loadLabel.clear();
     action.draw(&tab,action.context);
-    assert(buttons==1&&lastText==L"Button clicks: 1"&&logged.find("button in economy tab count=1")!=std::string::npos);
+    assert(buttons==1&&loadLabel.empty()&&lastText==L"Button clicks: 1"&&
+           logged.find("button in economy tab count=1")!=std::string::npos);
     tab.place=VUE_LINES;
     action.draw(&tab,action.context);
     assert(buttons==1);
     click=false;
     puts("PASS drawing tools, click count, tooltip, section height and old frames");
 }
+// Synthetic timestamps with 1000 ticks in one second, so that one tick is 1 ms.
+static void testMeter(){
+    LoadMeter m;
+    m.frequency=1000;
+    long long now=5000;
+    auto run=[&](int frames,int interval,int call){
+        int written=0;
+        for(int i=0;i<frames;++i){
+            m.call(call);
+            now+=interval;
+            written+=m.frame(now);
+        }
+        return written;
+    };
+    assert(!m.frame(now));
+    // The warm-up frames have a different time. They must not change the average.
+    assert(!run(LoadMeter::warmUp,500,400)&&!m.windows);
+    assert(!run(60,10,2)&&!m.windows);
+    // A pause or a load is longer than 1 s.
+    assert(!run(5,1001,900)&&!m.windows);
+    assert(run(59,20,4)==0&&run(1,20,4)==1);
+    assert(m.windows==1&&m.frameMs==15&&m.callMs==3);
+    // Three log lines only. The average stays current.
+    assert(run(240,10,1)==2&&m.windows==3);
+    assert(run(120,30,5)==0&&m.windows==4&&m.frameMs==30&&m.callMs==5);
+    assert(!run(50,900,800));
+    m.reset();
+    assert(m.frequency==1000&&!m.windows&&!m.frames);
+    assert(!m.frame(now));
+    assert(!run(LoadMeter::warmUp+LoadMeter::window-1,7,1)&&!m.windows);
+    assert(run(1,7,1)==1&&m.frameMs==7&&m.callMs==1);
+    puts("PASS load meter, warm-up, long intervals, averages, reset and log limit");
+}
+static const TsmMapLine* loadList;
+static unsigned loadCount;
+static int loadCalls;
+static float centreX;
+static std::wstring mapTexts;
+static void testLoad(const TsmBuildingSection& details,const TsmMapFrame& base){
+    const auto& square=layers[0];
+    const auto& label=layers[1];
+    const auto& load=layers[2];
+    assert(!strcmp(load.id,"vue_demo.load")&&load.phase==VUE_MAP_BELOW_UI&&load.order==110);
+    TsmMapFrame map=base;
+    map.scale=1;
+    map.toScreen=[](const TsmMapFrame*,float,float,float,float* sx,float* sy){*sx=10;*sy=20;return 1;};
+    map.print=[](void*,void*,float,float,unsigned,const wchar_t* format,...){
+        va_list args;
+        va_start(args,format);
+        mapTexts+=va_arg(args,const wchar_t*);
+        mapTexts+=L'|';
+        va_end(args);
+    };
+    map.lines=[](const TsmMapFrame*,const TsmMapLine* list,unsigned n){
+        loadList=list;loadCount=n;++loadCalls;
+    };
+    TsmBuildingFrame f{};
+    f.structSize=sizeof f;f.asset="plant";f.scale=1;f.print=anyPrint;f.canvas=&canvas;
+    f.mapX=centreX=1000;f.mapY=35;f.mapZ=-2000;
+    auto next=[&](const wchar_t* before){
+        clickLoad=true;
+        details.draw(&f,nullptr);
+        clickLoad=false;
+        assert(loadLabel==before);
+    };
+    auto check=[&](unsigned count){
+        assert(load.visible(load.userData));
+        loadCalls=0;
+        load.draw(&map,load.userData);
+        assert(loadCalls==1&&loadCount==count);
+        for(unsigned i=0;i<count;++i){
+            const auto& l=loadList[i];
+            for(float v:{l.x1,l.y1,l.z1,l.x2,l.y2,l.z2,l.thickness})assert(std::isfinite(v));
+            assert(l.x1>=centreX-50&&l.x2<=centreX+50&&l.z1>=-2050&&l.z2<=-1950&&l.z1==l.z2);
+            assert(std::fabs(l.x2-l.x1-.8f)<.01f&&l.y1==35&&l.y2==35&&l.thickness>0);
+        }
+    };
+    // Draw frames of the square layer and count the log lines.
+    auto run=[&](int frames){
+        logged.clear();
+        for(int i=0;i<frames;++i){
+            square.draw(&base,square.userData);
+            if(load.visible(load.userData))load.draw(&map,load.userData);
+        }
+        int written=0;
+        for(size_t at=0;(at=logged.find("Vanilla UI Extender Demo map lines=",at))!=std::string::npos;++at)++written;
+        return written;
+    };
+    auto text=[&]{
+        mapTexts.clear();
+        label.draw(&map,label.userData);
+        return mapTexts;
+    };
+    details.draw(&f,nullptr);
+    assert(loadLabel==L"Map lines: 0"&&!load.visible(load.userData));
+    loadCalls=0;
+    load.draw(&map,load.userData);
+    assert(!loadCalls);
+    constexpr int full=1+LoadMeter::warmUp+LoadMeter::window;
+    next(L"Map lines: 0");
+    check(1000);
+    assert(text()==L"Demo map layer|measuring|");
+    // The reset after the count change gives a new warm-up.
+    next(L"Map lines: 1000");
+    next(L"Map lines: 10000");
+    next(L"Map lines: 0");
+    assert(!run(full-1)&&text()==L"Demo map layer|measuring|");
+    assert(run(1)==1&&logged.find("map lines=1000 frame=")!=std::string::npos);
+    assert(logged.find(" ms lines call=")!=std::string::npos);
+    assert(text().find(L"|1000 lines: frame ")!=std::wstring::npos);
+    assert(run(5*LoadMeter::window)==2);
+    next(L"Map lines: 1000");
+    check(10000);
+    assert(text()==L"Demo map layer|measuring|");
+    assert(run(full)==1&&logged.find("map lines=10000 ")!=std::string::npos);
+    // A new position builds the list again.
+    f.mapX=centreX=3000;
+    details.draw(&f,nullptr);
+    check(10000);
+    f.mapX=centreX=1000;
+    details.draw(&f,nullptr);
+    check(10000);
+    next(L"Map lines: 10000");
+    assert(!load.visible(load.userData));
+    assert(run(full)==1&&logged.find("map lines=0 ")!=std::string::npos&&
+           logged.find("lines call=0.000 ms")!=std::string::npos);
+    puts("PASS map line load test, count cycle, one lines call, lines in the square, rebuild and log limit");
+}
 static int lineCalls,projected;
 static void testMap(const TsmBuildingSection& details){
-    assert(layerCount==2&&layers[0].phase==VUE_MAP_BELOW_UI&&layers[1].phase==VUE_MAP_ABOVE_UI);
+    assert(layerCount==3&&layers[0].phase==VUE_MAP_BELOW_UI&&layers[1].phase==VUE_MAP_ABOVE_UI);
     TsmMapFrame map{};
     map.structSize=sizeof map;map.print=anyPrint;
     map.lines=[](const TsmMapFrame*,const TsmMapLine* list,unsigned n){
@@ -186,12 +322,14 @@ static void testMap(const TsmBuildingSection& details){
     f.structSize=sizeof f;f.asset="plant";f.scale=1;f.print=anyPrint;
     f.mapX=1000;f.mapY=35;f.mapZ=-2000;
     details.draw(&f,nullptr);
-    for(const auto& layer:layers)assert(layer.visible(layer.userData));
+    for(int i=0;i<2;++i)assert(layers[i].visible(layers[i].userData));
+    assert(!layers[2].visible(layers[2].userData));
     lineCalls=projected=texts=0;
     layers[0].draw(&map,layers[0].userData);
     layers[1].draw(&map,layers[1].userData);
-    assert(lineCalls==1&&projected==1&&texts==1&&lastText==L"Demo map layer");
+    assert(lineCalls==1&&projected==1&&texts==2&&lastText==L"measuring");
     puts("PASS map layers, square position and projected label");
+    testLoad(details,map);
 }
 // The test must not open a window. Replace the MessageBoxW import of the demo.
 static int WINAPI fakeMessageBox(HWND,const wchar_t* text,const wchar_t*,UINT){
@@ -242,6 +380,7 @@ static void testReport(HMODULE dll){
     puts("PASS test report after the main menu dialog, with a target in the demo DLL");
 }
 int main(){
+    testMeter();
     reportDone=CreateEventW(nullptr,TRUE,FALSE,nullptr);
     auto dll=LoadLibraryW(L".\\VanillaUIExtenderDemo.dll");
     assert(dll);
@@ -270,7 +409,7 @@ int main(){
         for(const char* missing:{"1.16 for drawing tools","1.17 for map layers","1.21 for game icons",
                                  "1.25 for the Settings button"})
             assert((logged.find(missing)!=std::string::npos)==legacy);
-        assert(textureCount==(legacy?0:1)&&layerCount==(legacy?0:2)&&iconCount==(legacy?0:1));
+        assert(textureCount==(legacy?0:1)&&layerCount==(legacy?0:3)&&iconCount==(legacy?0:1));
         assert(registered==(legacy?2:7));
         assert(actions==(legacy?0:1));
         assert(panels==(legacy?0:1));
@@ -410,7 +549,7 @@ int main(){
     registry={};sidebar={};
     for(auto& place:places)place={};
     legacy=false;registered=textureCount=layerCount=0;
-    assert(!init(&h,&info)&&!start()&&layerCount==2);
+    assert(!init(&h,&info)&&!start()&&layerCount==3);
     for(const auto& layer:layers)assert(!layer.visible(layer.userData));
     testMap(sections[1]);
     puts("PASS demo DLL, five native targets, missing service, both Dam orders and new category, two sections, five level 3 choices, two sidebar actions, seven UI locations and all icon paths");
