@@ -204,6 +204,48 @@ void sidebarTests(){
         assert(!tabs[2].children.begin&&!tabs[2].texture);
     }
     request.id="late";assert(!s.add(&request));
+    {
+        // A panel is open: the list must not move.
+        static int pushes;
+        pushes=0;
+        auto inPlace=[](List* list,Tab* tab){
+            assert(list->end+sizeof(Tab)<=list->limit);
+            memcpy(reinterpret_cast<void*>(list->end),tab,sizeof(Tab));
+            list->end+=sizeof(Tab);
+            ++pushes;
+        };
+        Tab stock[2]{};
+        strcpy_s(stock[0].key,"system");stock[0].title=0x44c;
+        strcpy_s(stock[1].key,"population");stock[1].title=0x4b0;
+        Tab buffer[4]{};
+        memcpy(buffer,stock,sizeof stock);
+        auto at=reinterpret_cast<uintptr_t>(buffer);
+        List list{at,at+sizeof stock,at+sizeof buffer};
+        assert(s.append(list,inPlace,true)==2&&s.append(list,inPlace,true)==0&&pushes==2);
+        assert(list.begin==at&&list.end==at+sizeof buffer&&!memcmp(buffer,stock,sizeof stock));
+        assert(!strcmp(buffer[2].key,"demo_a")&&!strcmp(buffer[3].key,"demo_b"));
+        // A reload: the game sets end=begin and adds its tabs again in the same buffer.
+        list.end=list.begin;
+        for(auto& tab:stock)inPlace(&list,&tab);
+        assert(s.append(list,inPlace,true)==2&&list.begin==at&&list.end==at+sizeof buffer);
+        assert(!memcmp(buffer,stock,sizeof stock));
+        assert(!strcmp(buffer[2].key,"demo_a")&&!strcmp(buffer[3].key,"demo_b"));
+        // No room for all the actions: no change.
+        Tab full[3]{};
+        memcpy(full,stock,sizeof stock);
+        Tab copy[3];
+        memcpy(copy,full,sizeof full);
+        at=reinterpret_cast<uintptr_t>(full);
+        list={at,at+sizeof stock,at+sizeof full};
+        pushes=0;
+        assert(s.append(list,inPlace,true)==-2&&pushes==0);
+        assert(list.begin==at&&list.end==at+sizeof stock&&list.limit==at+sizeof full);
+        assert(!memcmp(full,copy,sizeof full));
+        // No room, but no action is missing.
+        at=reinterpret_cast<uintptr_t>(buffer);
+        list={at,at+sizeof buffer,at+sizeof buffer};
+        assert(s.append(list,inPlace,true)==0&&pushes==0);
+    }
     auto consume=[](void* input){
         bool& down=*static_cast<bool*>(input);
         bool result=down;down=false;return result;
@@ -221,7 +263,7 @@ void sidebarTests(){
     assert(!h.press(true,false,&down,consume)&&b==0);
     down=true;h.current=s.find(sidebarBase+1);
     assert(!h.press(true,false,&down,consume)&&b==1&&a==1);
-    puts("PASS sidebar registration, native entries, relocation, rebuild, click consumption and blocked input");
+    puts("PASS sidebar registration, native entries, relocation, rebuild, fixed list, click consumption and blocked input");
 }
 void choiceTests(){
     Registry r;

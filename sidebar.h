@@ -50,20 +50,28 @@ struct Sidebar {
             sealed=true;
         }
     }
-    int append(List& list,PushTab push){
+    // fixed: the list must not move. Then add all the missing actions in the capacity, or none (-2).
+    int append(List& list,PushTab push,bool fixed=false){
         sortAndSeal();
         if(!list.begin||list.begin%alignof(Tab)||list.end<=list.begin||list.end>list.limit||
            (list.end-list.begin)%sizeof(Tab)||list.end-list.begin>128*sizeof(Tab))return -1;
         int n=int((list.end-list.begin)/sizeof(Tab));
         auto tabs=reinterpret_cast<Tab*>(list.begin);
         if(n+count>128||strncmp(tabs[0].key,"system",64)||tabs[0].title!=0x44c)return -1;
+        auto exists=[&](int i){
+            auto native=reinterpret_cast<Tab*>(list.begin);
+            for(int j=0;j<n;++j)
+                if(!strncmp(native[j].key,actions[i].key,64)||native[j].title==sidebarBase+i)return true;
+            return false;
+        };
+        if(fixed){
+            size_t missing=0;
+            for(int i=0;i<count;++i)if(!exists(i))++missing;
+            if(list.limit-list.end<missing*sizeof(Tab))return -2;
+        }
         int added=0;
         for(int i=0;i<count;++i){
-            bool exists=false;
-            tabs=reinterpret_cast<Tab*>(list.begin);
-            for(int j=0;j<n;++j)
-                if(!strncmp(tabs[j].key,actions[i].key,64)||tabs[j].title==sidebarBase+i)exists=true;
-            if(exists)continue;
+            if(exists(i))continue;
             Tab t{};
             strcpy_s(t.key,actions[i].key);
             t.title=sidebarBase+i;

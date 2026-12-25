@@ -66,8 +66,12 @@ pointer at 0x33CD21. The draw loop reads the texture at 0x33E138. After a
 hit, it gets the tooltip at 0x33E383 and checks for a press at 0x33E3DB.
 The native selection write follows at 0x33E454.
 
-Vanilla UI Extender appends with 0x46DC10 after the main tab builder returns. It skips
-an active list to protect the selected pointer. The native texture loader
+Vanilla UI Extender appends with 0x46DC10 after the main tab builder returns. The
+selected tab pointer at world+0xC6F0 can point into the list, for example when the player
+loads a republic from the open Settings panel. Then the service appends only if the list
+has capacity for all missing actions, because the list must not move. If the list has no
+room, it adds nothing and writes `skipped sidebar` to the log. The user confirmed the
+buttons after a reload in the game with version 1.25.1 on 2026-12-25. The native texture loader
 runs after the builder at 0xAEC70. The service routes the two normal sidebar
 calls through the current text and input import slots. This keeps later
 plugin hooks in the chain. For a registered action, the service checks the

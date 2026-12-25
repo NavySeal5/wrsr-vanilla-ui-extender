@@ -374,12 +374,17 @@ void buildTabs(void* world){
     auto base=host->exeBase;
     if(world!=base+worldRva)return;
     auto& list=*reinterpret_cast<List*>(base+worldRva+0xc6a8);
-    if(*reinterpret_cast<void**>(base+worldRva+0xc6f0)||
-       list.end<=list.begin||list.end-list.begin>128*sizeof(Tab)||
+    if(list.end<=list.begin||list.end-list.begin>128*sizeof(Tab)||
        !host->readablePtr(reinterpret_cast<void*>(list.begin),list.end-list.begin)){
-        host->log("Vanilla UI Extender skipped active or unreadable sidebar");return;
+        host->log("Vanilla UI Extender skipped unreadable sidebar");return;
     }
-    int added=sidebar.append(list,reinterpret_cast<PushTab>(base+0x46dc10));
+    // An open panel holds a pointer into the list, so the list must not move. A second load from
+    // the Settings panel does this. The game keeps the capacity, thus the buttons have room.
+    bool fixed=*reinterpret_cast<void**>(base+worldRva+0xc6f0)!=nullptr;
+    int added=sidebar.append(list,reinterpret_cast<PushTab>(base+0x46dc10),fixed);
+    if(added==-2){
+        host->log("Vanilla UI Extender skipped sidebar. A panel is open and the list has no room.");return;
+    }
     host->log("Vanilla UI Extender sidebar inserted %d of %d actions",added,sidebar.count);
 }
 bool installSidebar(){
@@ -552,7 +557,7 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->engineModule||!h->exeBase||!h->exeModule)return 1;
     host=h;
     info->name="Vanilla UI Extender";
-    info->version="1.25.0";
+    info->version="1.25.1";
     return h->provide(TSM_SERVICE_VANILLA_UI_EXTENDER,TSM_VANILLA_UI_EXTENDER_VERSION,&api)?0:1;
 }
 // Problem reports can arrive late. Patch the main menu during startup.
