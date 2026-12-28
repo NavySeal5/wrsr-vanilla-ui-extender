@@ -25,10 +25,12 @@ void checkBindings(){
     assert(topbar::bindLayout());
     assert(!memcmp(game+0x33a653,"\xf3\x0f\x59\x05\xdd\x7f\x61\x00",8));
     assert(!memcmp(game+0x3451e6,"\xf3\x0f\x59\x05\xd6\xd2\x60\x00",8));
-    for(unsigned n=0;n<=2;++n)for(bool panel:{false,true})for(float w:{1900.f,1920.f,2100.f,2280.f,2400.f}){
-        bound=speed::layout(n,w,panel);
-
-        float shift=n*bound.pitch;
+    struct Case {unsigned buttons;float width,pitch;};
+    constexpr Case cases[]={{0,1920,45},{1,1989,36},{1,1990,45},{2,2079,36},{2,2080,45}};
+    for(auto [n,w,pitch]:cases){
+        bound=speed::layout(n,w);
+        assert(bound.pitch==pitch);
+        float shift=n*pitch;
         assert(2*operand(0x33b1ca)-480==shift&&operand(0x33b204,9)-280==shift);
         float drawn=operand(0x339f8c),hover=operand(0x3452ba);
         for(int i=0;i<4;++i){
@@ -38,7 +40,7 @@ void checkBindings(){
             drawn+=operand(0x33a01c,9)+(i?0:operand(0x33a02c));
         }
     }
-    puts("PASS unmodified currency and popup instructions across five widths");
+    puts("PASS unchanged currency and popup instructions, one and two button width limits");
     puts("PASS weather text displacement and all four native hover rectangles match rendering");
 }
 void logger(const char*,...){}
@@ -95,6 +97,34 @@ void printMock(void*,void*,float dx,float dy,unsigned color,const wchar_t* forma
     ++printed;
 }
 void clickMock(void* data){clicked=*static_cast<unsigned*>(data);}
+void testTextureReload(){
+    static void* methods[3]{};
+    static void** texture=methods;
+    static int result;
+    methods[2]=reinterpret_cast<void*>(+[](void*,const char*,int w,int h,unsigned levels,int format){
+        assert(!w&&!h&&levels==1&&!format);
+        return result;
+    });
+    void* create=reinterpret_cast<void*>(+[](void*,const char*)->void*{return result<0?nullptr:&texture;});
+    textureFactory={&create,create,"test"};
+    auto& place=places[VUE_VEHICLES];
+    place.entries.count=buildingActions::count=canvas::textureCount=1;
+    strcpy_s(place.entries.actions[0].key,"vehicle");
+    place.entries.actions[0].click=[](void*){};
+    strcpy_s(buildingActions::buttons[0].key,"building");
+    strcpy_s(canvas::textures[0].path,"editor/image.png");
+    auto& speedButton=topbar::row.buttons[0];
+    strcpy_s(speedButton.icon,"editor/speed.png");
+    for(int code:{0,1,3,-1,0,2}){
+        result=code;
+        void* expected=code==0||code==3?&texture:nullptr;
+        assert(loadPlaceIcons(game,"native")== (code<0?nullptr:&texture));
+        assert(speedButton.texture==expected&&place.textures[0]==expected);
+        assert(buildingActions::buttons[0].texture==expected&&canvas::textures[0].object==expected);
+    }
+    textureFactory={};
+    puts("PASS new, failed, reused and missing textures for speed, places, building actions and canvas");
+}
 void frame(){
     float width=1900*building::read<float>(game+0x9dc08c);
     topbar::Point start{960,24,0};
@@ -110,7 +140,12 @@ void frame(){
     for(int i=0;i<3;++i)topbar::drawSpeed(nullptr,0,0,0,0,0,true);
 }
 }
-int main(){    using namespace speedtest;
+int main(){
+    using namespace speedtest;
+    static_assert(offsetof(TsmVanillaUIExtenderApi,registerBuildingAction)==104);
+    static_assert(offsetof(TsmVanillaUIExtenderApi,registerSatietyPanel)==96);
+    assert(api.registerSatietyPanel&&api.registerSpeedButtons==topbar::registerButtons&&
+           api.registerBuildingAction==buildingActions::registerAction);
     unsigned first=1,second=2;
     TsmSpeedButton items[]={{sizeof(TsmSpeedButton),"a",5,clickMock,nullptr,&first},
         {sizeof(TsmSpeedButton),"b",10,clickMock,[](void*){return 1;},&second}};
@@ -120,10 +155,23 @@ int main(){    using namespace speedtest;
     items[1].id="b";items[1].multiplier=100;
     assert(!r.add(items,2)&&!r.count);
     items[1].multiplier=10;
-    assert(r.add(items,1)&&!r.add(items,1)&&r.add(items+1,1)&&!r.add(items,1));
-    r.sealed=true;
-    assert(!r.add(items,1));
+    assert(r.add(items,1)&&!r.add(items,1));
+    auto sealed=r;
+    sealed.sealed=true;
+    assert(!sealed.add(items+1,1)&&sealed.count==1);
+    assert(r.add(items+1,1));
+    auto third=items[0];
+    third.id="c";
+    assert(!r.add(&third,1)&&r.count==2);
     TsmHost h{};h.exeBase=game;h.log=logger;host=&h;
+    using LegacyRegister=int(*)(const wchar_t* (*)(double,void*),void*);
+    LegacyRegister legacy{};
+    memcpy(&legacy,reinterpret_cast<const char*>(&api)+96,sizeof legacy);
+    bool called=false;
+    assert(legacy==api.registerSatietyPanel&&legacy([](double,void* data){
+        *static_cast<bool*>(data)=true;return L"value";
+    },&called)==0&&!called);
+    puts("PASS legacy satiety registration returns unavailable without changing later slots");
     checkBindings();
     void* slots[]={reinterpret_cast<void*>(dimensionsMock),reinterpret_cast<void*>(panelMock),
         reinterpret_cast<void*>(cursorMock),reinterpret_cast<void*>(pressedMock),
@@ -142,6 +190,7 @@ int main(){    using namespace speedtest;
     frame();
     assert(!printed&&barWidth==1520&&layout.weather==280);
     topbar::row=r;
+    testTextureReload(); // The final load failed. The frame must print the 5x label.
     x=1180;y=25;pending=true;
     frame();
     assert(clicked==1&&!pending&&calls==6&&labels==L"5x10x"&&barWidth==1592);
@@ -163,23 +212,13 @@ int main(){    using namespace speedtest;
     assert(printed==8&&pending&&layout.weather==280&&layout.population==430);
     assert(layout.extension==0);
     game[worldRva+0x10c0]=0;
-    topbar::panelValue=[](double,void*)->const wchar_t*{return L"71%";};
     scale=.8f;
     memcpy(game+0x9dc08c,&scale,4);
     frame();
-    assert(barWidth==1680&&previousEdge==1880);
+    assert(barWidth==1592&&previousEdge==1792);
     scale=1;
     memcpy(game+0x9dc08c,&scale,4);
     frame();
     puts("PASS divider clearance, fixed left edge, logo and cap, continuous texture and full hover bounds");
-    for(unsigned n=0;n<=2;++n){
-        for(float w:{1920.f,2400.f}){
-            auto l=speed::layout(n,w,true);
-            assert(l.panelEnd()<w/2&&l.population>l.weather+130);
-            assert(l.step+l.extra-l.populationEnd>=l.icon/2);
-            assert(l.step-l.textEnd>=l.icon/2);
-        }
-    }
-    puts("PASS satiety panel spacing with zero, one and two extra speeds");
     puts("PASS speed registration, layout, drawing, active color, click isolation and alternate HUD");
 }

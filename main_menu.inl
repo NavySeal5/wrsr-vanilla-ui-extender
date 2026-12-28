@@ -58,13 +58,14 @@ struct MainLayout {
     }
 } mainLayout;
 void buildMain(void* object){
+    republic.change(false);
     auto b=static_cast<unsigned char*>(object);
     auto& list=*reinterpret_cast<MainList*>(b+0x11e0);
     auto action=mainLayout.translate(list,*reinterpret_cast<int*>(b+0x5068),
                                      *reinterpret_cast<int*>(b+0x506c));
     previousMain(object);
     mainLayout.arrange(list);
-    if(action)action->click(action->context);
+    if(action)callbacks::click(action->key,action->click,action->context);
     problems::frame();
 }
 bool installMain(){

@@ -22,8 +22,8 @@ For custom icons, set the optional `icon` field on `TsmSpeedButton`. The icon pa
 `media_soviet`, for example `editor/speed_fast.png` (an icon of the game). For your
 own icon, supply `<item>/media_soviet/editor/<name>.png` in the `workshop_wip` folder of
 your mod. See [Icons for mods](README.md#icons-for-mods) for the search order. PNGs are
-loaded with the game interface textures and drawn at 20 UI units in the speed button. The multiplier text
-remains visible as a fallback and identifier.
+loaded with the game interface textures. A loaded icon uses the height of the native
+speed button. If the icon is missing or the load fails, the button shows the multiplier.
 
 ## Layout for game 1.2.0.9
 
@@ -46,30 +46,6 @@ At 1920 pixels and 80% scale the width is 2400 units. At 100% it is 1920 units.
 Below 1900 units the outer edges can clip. The game uses one background for the
 whole bar. The extender stretches only the plain area on the right.
 
-## Satiety panel in 1.12
-
-The demo adds a fifth indicator immediately after happiness. The game supplies
-the satiety icon, background and live percentage. The demo supplies the text.
-The four original indicators use their original data.
-
-Check that structSize covers registerSatietyPanel and that the function pointer
-is valid. Call it once during startup with a callback and a context pointer.
-The callback receives a percentage from 0 to 100 and the context pointer.
-Return a pointer to a null-terminated string of up to four characters. Keep it
-valid until the extender copies the text into the font manager. An empty,
-missing or long string selects the native percentage. Only one plugin can
-register this panel. The icon is fixed. The panel has no click action.
-
-The game has an unused fifth case in the loop at RVA 0x33A010. The extender
-checks the loop limit at 0x33A541 and changes it from four to five only after
-the demo registers the panel. The fifth text call at 0x33A460 passes the
-percentage to the callback. This preserves the native statistics and textures.
-
-The table above applies when the panel is off. With the panel and two extra
-speeds, the satiety icon is at offset 1030 at 1920 pixels and 80% scale.
-At 100% scale the compact layout places the icon at 883 and the text ends
-at 948. Below 1900 UI units, the panel can extend past the screen edge.
-
 ## Weather text and hover areas in 1.12.1
 
 The weather panel and its text use separate horizontal origins. The game adds
@@ -80,7 +56,6 @@ values by the same distance as the icon.
 The game repeats the population layout for mouse input. The loads at 0x3452BA,
 0x345363 and 0x345373 use the same start, spacing and extra population width as
 the drawing pass. This applies to population, unemployment, health and happiness.
-The game has no fifth hover case for satiety.
 
 ## Right side of the bar in 1.13.3
 
@@ -93,8 +68,8 @@ side of the divider change width. The right corner keeps its original size.
 The game then checks the mouse against one rectangle for the complete bar.
 
 The extender leaves the currency positions and popup instructions unchanged.
-At 1920 pixels and 80% scale with both speed buttons and satiety, the bar
-extends from x = 200 to x = 1880. The currency icons stay at x = 248 and
+At 1920 pixels and 80% scale with both speed buttons, the bar
+extends from x = 200 to x = 1792. The currency icons stay at x = 248 and
 440. Check the divider, the logo and both currency popups in game.
 
 ## Verification

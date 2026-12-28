@@ -110,6 +110,13 @@ LoadMeter meter;
 constexpr float loadHeight=40;
 TsmMapLine loadLines[loadCounts[loadSteps-1]];
 struct {int count;float x,y,z;} built{};
+bool loadAvailable{};
+void resetMap(void*){
+    position={};
+    loadStep=0;
+    built={};
+    meter.reset();
+}
 long long ticks(){
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
@@ -195,8 +202,10 @@ float buildingDetails(const TsmBuildingFrame* f,void*){
     if(auto c=tools(f)){
         drawTools(f,c,f->y+text.height,sectionCounter);
         text.height+=toolsHeight*f->scale;
-        drawLoadButton(f,c,f->y+text.height);
-        text.height+=loadHeight*f->scale;
+        if(loadAvailable){
+            drawLoadButton(f,c,f->y+text.height);
+            text.height+=loadHeight*f->scale;
+        }
     }
     return text.height;
 }
@@ -266,8 +275,9 @@ void registerShared(const TsmVanillaUIExtenderApi* api){
         demoTexture=api->registerTexture("editor/maintab_vue_demo_h.png");
         if(!demoTexture)host->log("Vanilla UI Extender Demo image rejected");
     }else host->log("Vanilla UI Extender Demo needs version 1.16 for drawing tools.");
-    if(api->structSize>=offsetof(TsmVanillaUIExtenderApi,registerMapLayer)+sizeof(api->registerMapLayer)&&
-       api->registerMapLayer){
+    loadAvailable=false;
+    if(api->structSize>=offsetof(TsmVanillaUIExtenderApi,registerRepublicReset)+sizeof(api->registerRepublicReset)&&
+       api->registerMapLayer&&api->registerRepublicReset&&api->registerRepublicReset("vue_demo.map",resetMap,nullptr)){
         LARGE_INTEGER frequency;
         QueryPerformanceFrequency(&frequency);
         meter.frequency=frequency.QuadPart;
@@ -276,9 +286,11 @@ void registerShared(const TsmVanillaUIExtenderApi* api){
             {sizeof(TsmMapLayer),"vue_demo.label",VUE_MAP_ABOVE_UI,100,hasPosition,drawLabel,nullptr},
             {sizeof(TsmMapLayer),"vue_demo.load",VUE_MAP_BELOW_UI,110,hasLoad,drawLoad,nullptr}
         };
-        for(const auto& layer:layers)
+        for(const auto& layer:layers){
             if(!api->registerMapLayer(&layer))host->log("Vanilla UI Extender Demo rejected map layer %s",layer.id);
-    }else host->log("Vanilla UI Extender Demo needs version 1.17 for map layers.");
+            else if(layer.draw==drawLoad)loadAvailable=true;
+        }
+    }else host->log("Vanilla UI Extender Demo needs version 1.26.1 and republic resets for map layers.");
 }
 }
 extern "C" __declspec(dllexport) unsigned TsmPluginApiVersion(){return TSM_API_VERSION;}
@@ -287,7 +299,7 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->log||!h->consume)return 1;
     host=h;
     info->name="Vanilla UI Extender Demo";
-    info->version="1.25.1";
+    info->version="1.26.4";
     return 0;
 }
 extern "C" __declspec(dllexport) int TsmPluginStart(){
@@ -305,16 +317,6 @@ extern "C" __declspec(dllexport) int TsmPluginStart(){
                 host->log("Vanilla UI Extender Demo heating action %s count=%u",f->asset,heatingClicks);
             },nullptr};
         if(!api->registerBuildingAction(&action))host->log("Vanilla UI Extender Demo heating action rejected");
-    }
-    if(api->structSize>=offsetof(TsmVanillaUIExtenderApi,registerSatietyPanel)+sizeof(api->registerSatietyPanel)
-       &&api->registerSatietyPanel){
-        auto satiety=[](double percent,void*)->const wchar_t*{
-            static thread_local wchar_t text[5];
-            if(!(percent>=0&&percent<=100))return L"--";
-            swprintf_s(text,L"%.0f%%",percent);
-            return text;
-        };
-        if(!api->registerSatietyPanel(satiety,nullptr))host->log("Vanilla UI Extender Demo satiety panel rejected");
     }
     if(api->structSize>=offsetof(TsmVanillaUIExtenderApi,registerMainMenuAction)+sizeof(api->registerMainMenuAction)
        &&api->registerMainMenuAction){

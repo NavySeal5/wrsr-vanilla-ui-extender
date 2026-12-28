@@ -31,12 +31,8 @@ inline int panelTarget(int title){
 }
 struct Cell {
     float x,y,size;
-    bool contains(float px,float py)const{
-        return px>=x&&py>=y&&px<x+size&&py<y+size;
-    }
 };
-// An icon of the "Other" row on the Settings page. x and y are the CENTRE of the icon,
-// not a corner, because the game draws this row in that way. Do not use contains().
+// All panel coordinates specify the centre of the icon.
 // The first five slots share the row with the native icons. More slots are in rows of
 // five below the end of the page content.
 inline Cell settingsCell(int index,int native,float top,float end,float scale){

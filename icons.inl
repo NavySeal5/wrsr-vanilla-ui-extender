@@ -226,6 +226,24 @@ std::wstring fromFolder(const std::wstring& folder,const std::wstring& file){
     }
     return result;
 }
+// Release the path strings before the engine call. A Windows fault can bypass
+// their destructors when the caller uses /EHsc.
+bool relativePath(const char* prefix,const wchar_t* file,char (&out)[pathLimit+1]){
+    const auto folder=absolute(*prefix?widen(prefix):L".");
+    const auto path=fromFolder(folder,file);
+    std::string text;
+    if(path.empty()||!narrow(path,text)||text.size()>pathLimit)return false;
+    strcpy_s(out,text.c_str());
+    return true;
+}
+// Keep the prefix change inside one unwind scope, including Windows faults.
+int loadAbsolute(void* texture,const char* file,int width,int height,unsigned levels,int format,const char* saved){
+    __try {
+        setPrefix("");
+        return previous(texture,file,width,height,levels,format);
+    }__finally {setPrefix(saved);}
+}
+bool loaded(int result){return result==0||result==3;}
 int load(void* texture,const char* path,int width,int height,unsigned levels,int format){
     const Entry* entry=nullptr;
     const int n=count.load(std::memory_order_acquire);
@@ -236,21 +254,21 @@ int load(void* texture,const char* path,int width,int height,unsigned levels,int
         result=previous(texture,entry->source,width,height,levels,format);
     }else{
         const char* prefix=getPrefix();
-        const std::wstring folder=absolute(*prefix?widen(prefix):L".");
-        std::string relative;
-        const auto path16=fromFolder(folder,entry->wide);
-        if(!path16.empty()&&narrow(path16,relative)&&relative.size()<=pathLimit){
-            result=previous(texture,relative.c_str(),width,height,levels,format);
+        char relative[pathLimit+1];
+        if(relativePath(prefix,entry->wide,relative)){
+            result=previous(texture,relative,width,height,levels,format);
         }else{
             char saved[512];
-            strncpy_s(saved,prefix,_TRUNCATE);
-            setPrefix("");
-            result=previous(texture,entry->file,width,height,levels,format);
-            setPrefix(saved);
+            if(strnlen(prefix,sizeof saved)==sizeof saved){
+                host->log("Vanilla UI Extender cannot save the texture prefix for %s",path);
+                return 1;
+            }
+            strcpy_s(saved,prefix);
+            result=loadAbsolute(texture,entry->file,width,height,levels,format,saved);
         }
     }
     // 3: the game already has this image, for example from registerTexture. It uses it again.
-    if(result&&result!=3)host->log("Vanilla UI Extender cannot load %s for %s (result %d)",
+    if(!loaded(result))host->log("Vanilla UI Extender cannot load %s for %s (result %d)",
                         entry->wide[0]?entry->file:entry->source,entry->name,result);
     return result;
 }

@@ -29,7 +29,11 @@ bool showPlaceTab(int target,void* object){
     *reinterpret_cast<float*>(world+0xae88)=height;
     if(target==VUE_REPLACEMENT)
         *reinterpret_cast<double*>(static_cast<unsigned char*>(object)+0xb8)=double(top+height);
-    canvas::drawTab(f,selectedTab->draw,selectedTab->context);
+    auto action=selectedTab;
+    if(!callbacks::invoke(action->key,action->draw,[&]{canvas::drawTab(f,action->draw,action->context);})){
+        selectedTab=nullptr;
+        if(target==VUE_OVERLAYS)updateOverlayTable();
+    }
     return true;
 }
 

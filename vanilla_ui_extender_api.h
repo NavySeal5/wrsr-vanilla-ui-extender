@@ -171,6 +171,8 @@ typedef struct TsmProblem {
 } TsmProblem;
 typedef struct TsmVanillaUIExtenderApi {
     unsigned structSize;
+    // Since 1.26.4, construction buttons and choices run onClick after the
+    // full menu draw in the same frame. A rebuild or exit cancels queued clicks.
     int (*registerItem)(const TsmVanillaUIExtenderItem*);
     // Since 1.1. Check structSize first. Position is a zero-based gap in
     // the original section. -1 appends. Only itemOrder orders ties.
@@ -198,8 +200,7 @@ typedef struct TsmVanillaUIExtenderApi {
     int (*registerMainMenuAction)(const TsmMainMenuAction*);
     // Since 1.11. Register one or two buttons together. All or none.
     int (*registerSpeedButtons)(const TsmSpeedButton*,unsigned count);
-    // Since 1.12. One read-only panel with the satiety icon. Return up to
-    // four characters. The argument is the native percentage (0..100).
+    // Deprecated in 1.26. The panel is unavailable. Returns 0.
     int (*registerSatietyPanel)(const wchar_t* (*value)(double,void*),void* data);
     // Since 1.13. Register before the game loads UI textures.
     int (*registerBuildingAction)(const TsmBuildingAction*);
@@ -234,4 +235,12 @@ typedef struct TsmVanillaUIExtenderApi {
     // active opens the group. Call it after registerChoices, before the game builds the menu.
     // The first icon is the icon of the button. A new world load resets it.
     int (*rememberChoice)(const char* parentId);
+    // Since 1.26. After registration, before menu creation, set an alternate PNG
+    // for a construction button without choices. On each draw, isActive receives
+    // the item's userData. Return nonzero for the alternate icon. Do not block.
+    int (*setActiveIcon)(const char* id,const char* path,int (*isActive)(void*));
+    // Since 1.26.1. Register during startup. The game calls reset on a construction
+    // menu rebuild and on return to the main menu. Clear transient data only.
+    // Use a unique id (1..63 bytes). Limit 32. Returns 0 on failure.
+    int (*registerRepublicReset)(const char* id,void (*reset)(void*),void* data);
 } TsmVanillaUIExtenderApi;

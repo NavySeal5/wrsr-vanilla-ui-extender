@@ -22,14 +22,94 @@ static_assert(sizeof(ReplacementType)==72&&offsetof(ReplacementPanel,special)==0
 using Collision=bool(*)(void*,Point3*,float,float);
 Chain placeCollision;
 void* rowOriginal[VUE_PLACE_COUNT]{};
-constexpr int overlayBase=11;
+constexpr int overlayBase=11,rowCapacity=4;
 void** overlayTable{};
-int overlayExtras{};
+// A row can have up to four mod buttons. Keep the original action index for each texture.
+struct RowSlots {
+    int indices[rowCapacity]{};
+    int collect(const Place& place){
+        int n=0;
+        for(int i=0;i<place.entries.count&&n<rowCapacity;++i)
+            if(place.textures[i]&&place.entries.actions[i].enabled())indices[n++]=i;
+        return n;
+    }
+};
+RowSlots overlaySlots;
+int overlayExtras{}; // Valid actions in the current texture load.
+int overlayInstalled{}; // Last count written by this mod. The live limit can change.
+bool overlaySuspended{}; // A draw mismatch with the current textures still loaded.
+
+struct OverlayLoop {
+    unsigned char* address=host->exeBase+0x4c797b;
+    unsigned char* limit=host->exeBase+0x4c7b27;
+    // Return the number of reachable extra slots, or -1 for an unsafe draw.
+    int extra()const{
+        if(memcmp(address,"\x48\x8d\x3d",3)||memcmp(limit,"\x83\xfb",2)||
+           memcmp(limit+3,"\x0f\x8c\x65\xfe\xff\xff",6))return -1;
+        int32_t offset;
+        memcpy(&offset,address+3,sizeof offset);
+        auto table=reinterpret_cast<uintptr_t>(address+7)+offset;
+        int n=limit[2]-overlayBase;
+        if(table==reinterpret_cast<uintptr_t>(host->exeBase+0xa2a8a8))return n==0?0:-1;
+        if(!overlayTable||table!=reinterpret_cast<uintptr_t>(overlayTable)||n<0||n>rowCapacity)return -1;
+        return n;
+    }
+};
+
+void refreshOverlayTextures(){
+    if(!overlayTable)return;
+    memcpy(overlayTable,host->exeBase+0xa2a8a8,overlayBase*sizeof(void*));
+    // The game binds a texture before collision. An old loop limit can survive
+    // a rejected refresh. Use the first native icon for those inert slots.
+    for(int i=overlayExtras;i<rowCapacity;++i)overlayTable[overlayBase+i]=overlayTable[0];
+}
+void setOverlaySlots(const RowSlots& slots,int count){
+    overlaySlots=slots;
+    overlayExtras=count;
+    overlaySuspended=false;
+    for(int i=0;i<count;++i)
+        overlayTable[overlayBase+i]=places[VUE_OVERLAYS].textures[slots.indices[i]];
+}
+void invalidateOverlays(){
+    // A reload or a rejected update must also cancel any automatic recovery.
+    setOverlaySlots({},0);
+    refreshOverlayTextures();
+}
+void suspendOverlays(){
+    if(overlayExtras)overlaySuspended=true;
+    overlayExtras=0;
+    overlaySlots={};
+}
+bool overlayDrawReady(){
+    const int live=OverlayLoop{}.extra();
+    static bool warned=false;
+    if(live!=overlayInstalled){
+        if(!warned)host->log("Vanilla UI Extender detected a changed overlay table or loop limit");
+        warned=true;
+        if(selectedPlace==VUE_OVERLAYS)selectedTab=nullptr;
+        suspendOverlays();
+    }else{
+        warned=false;
+        // A positive match verifies our table, count and branch. Restore
+        // only current actions. Never change the game code during a draw.
+        if(overlaySuspended&&live>0){
+            RowSlots slots;
+            if(slots.collect(places[VUE_OVERLAYS])==live)setOverlaySlots(slots,live);
+        }
+    }
+    refreshOverlayTextures();
+    // The alternate view bypasses this loop. In the normal view, the game
+    // reads each texture before it calls rowCollision.
+    if(live<0)return false;
+    auto table=overlayTable?overlayTable:reinterpret_cast<void**>(host->exeBase+0xa2a8a8);
+    for(int i=0;i<overlayBase+live;++i)if(!table[i])return false;
+    return true;
+}
 
 Action* handlePlace(Action& action){
     auto b=host->exeBase;
     auto world=b+worldRva;
-    if(world[0xff3])return nullptr;
+    if(world[0xff3]||!action.enabled())return nullptr;
     world[0xfec]=world[0xc9b2]=1;
     wcscpy_s(reinterpret_cast<wchar_t*>(world+0xd640),0x800,action.title);
     auto consume=reinterpret_cast<Press>(placeConsume.get());
@@ -37,6 +117,7 @@ Action* handlePlace(Action& action){
 }
 
 struct IconRow {
+    RowSlots slots;
     int target,base=0,extra=0,index=0,typeCount=0;
     Action* clicked=nullptr;
     List* children=nullptr;
@@ -61,14 +142,15 @@ struct IconRow {
     void prepare(void* object){
         auto& p=places[target];
         if(!p.entries.sealed)return;
-        while(extra<p.entries.count&&p.textures[extra])++extra;
-        if(!extra)return;
         auto world=host->exeBase+worldRva;
         if(target==VUE_OVERLAYS){
             base=overlayBase;
             extra=overlayExtras;
+            slots=overlaySlots;
             return;
         }
+        extra=slots.collect(p);
+        if(!extra)return;
         if(target==VUE_REPLACEMENT){
             auto panel=static_cast<ReplacementPanel*>(object);
             if(!host->readablePtr(panel,sizeof(*panel))||panel->count<1||panel->count>15||
@@ -96,8 +178,9 @@ struct IconRow {
         memcpy(icons,reinterpret_cast<void*>(saved.begin),bytes);
         for(int i=0;i<extra;++i){
             auto& item=icons[base+i];
-            strcpy_s(item.key,p.entries.actions[i].key);
-            item.texture=p.textures[i];
+            int slot=slots.indices[i];
+            strcpy_s(item.key,p.entries.actions[slot].key);
+            item.texture=p.textures[slot];
         }
         children=&tab->children;
         auto begin=reinterpret_cast<uintptr_t>(icons);
@@ -111,9 +194,9 @@ struct IconRow {
         auto& p=places[target];
         memcpy(extended,types,typeCount*sizeof(ReplacementType));
         extended[typeCount].texture=special;
-        for(int i=0;i<extra-1;++i)extended[typeCount+1+i].texture=p.textures[i];
+        for(int i=0;i<extra-1;++i)extended[typeCount+1+i].texture=p.textures[slots.indices[i]];
         replacement->types=extended;
-        replacement->special=p.textures[extra-1];
+        replacement->special=p.textures[slots.indices[extra-1]];
         replacement->count=typeCount+extra;
     }
     // Keep the game's relative spacing when a full row needs to shrink.
@@ -135,9 +218,18 @@ struct IconRow {
 };
 thread_local IconRow* activeRow=nullptr;
 bool rowCollision(void* panel,Point3* mouse,float dx,float dy){
+    auto row=activeRow;
+    if(row&&row->target==VUE_OVERLAYS&&row->base&&!row->extra){
+        int slot=row->index++;
+        if(slot>=overlayBase){
+            // Do not draw the substitute or let the game select an invalid filter.
+            auto& g=*reinterpret_cast<PanelState*>(host->exeBase+0xa082f8);
+            g.w=g.h=0;
+            return false;
+        }
+    }
     auto hit=reinterpret_cast<Collision>(placeCollision.get());
     if(!hit)return false;
-    auto row=activeRow;
     if(!row||!row->base||!row->extra||row->index>=row->base+row->extra)
         return hit(panel,mouse,dx,dy);
     auto b=host->exeBase;
@@ -149,7 +241,7 @@ bool rowCollision(void* panel,Point3* mouse,float dx,float dy){
         if(pass)pass->icon(true,over);
         return over;
     }
-    auto& entry=places[row->target].entries.actions[action];
+    auto& entry=places[row->target].entries.actions[row->slots.indices[action]];
     if(over){
         if(auto clicked=handlePlace(entry)){
             if(clicked->draw)activatePlace(row->target,*clicked);
@@ -175,12 +267,13 @@ bool replacementTool(void* panel,Point3* mouse,float dx,float dy){
 }
 template<int Target>
 void runRow(void* object,bool alternate=false){
+    if constexpr(Target==VUE_OVERLAYS)
+        if(!alternate&&!overlayDrawReady())return;
     TabPass pass(Target,routes[Target],!alternate);
     IconRow row(Target);
     auto prior=activeRow;
     activeRow=&row;
     if constexpr(Target==VUE_OVERLAYS){
-        if(overlayTable)memcpy(overlayTable,host->exeBase+0xa2a8a8,overlayBase*sizeof(void*));
         if(!alternate)row.prepare(object);
         reinterpret_cast<void(*)(void*,bool)>(rowOriginal[Target])(object,alternate);
     }else{
@@ -199,28 +292,21 @@ template<int Target> void singleRow(void* object){runRow<Target>(object);}
 void updateOverlayTable(){
     auto& p=places[VUE_OVERLAYS];
     if(!rowOriginal[VUE_OVERLAYS])return;
+    invalidateOverlays();
     auto b=host->exeBase;
-    auto address=b+0x4c797b;
-    auto limit=b+0x4c7b27;
-    int count=0;
-    while(count<p.entries.count&&p.textures[count])++count;
+    OverlayLoop loop;
+    auto address=loop.address;
+    auto limit=loop.limit;
+    RowSlots slots;
+    int count=slots.collect(p);
     if(!overlayTable&&!count)return;
     if(!overlayTable){
-        overlayTable=reinterpret_cast<void**>(host->allocNear(address,(overlayBase+4)*sizeof(void*)));
+        overlayTable=reinterpret_cast<void**>(host->allocNear(address,(overlayBase+rowCapacity)*sizeof(void*)));
         if(!overlayTable){host->log("Vanilla UI Extender cannot allocate overlay table");return;}
     }
     auto delta=reinterpret_cast<intptr_t>(overlayTable)-reinterpret_cast<intptr_t>(address+7);
-    if(delta<INT32_MIN||delta>INT32_MAX||memcmp(address,"\x48\x8d\x3d",3)||
-       memcmp(limit,"\x83\xfb",2)||limit[2]!=overlayBase+overlayExtras||
-       memcmp(limit+3,"\x0f\x8c\x65\xfe\xff\xff",6)){
+    if(delta<INT32_MIN||delta>INT32_MAX||loop.extra()!=overlayInstalled){
         host->log("Vanilla UI Extender overlay loop mismatch");
-        selfProblem(L"Extra overlay buttons are off. The game version or another mod does not match.",address);
-        return;
-    }
-    int32_t old;
-    memcpy(&old,address+3,4);
-    if(address+7+old!=b+0xa2a8a8&&old!=delta){
-        host->log("Vanilla UI Extender overlay table already modified");
         selfProblem(L"Extra overlay buttons are off. The game version or another mod does not match.",address);
         return;
     }
@@ -230,11 +316,12 @@ void updateOverlayTable(){
         host->log("Vanilla UI Extender cannot update overlay row");return;
     }
     memcpy(overlayTable,b+0xa2a8a8,overlayBase*sizeof(void*));
-    memcpy(overlayTable+overlayBase,p.textures,count*sizeof(void*));
+    setOverlaySlots(slots,count);
     int32_t offset=int32_t(delta);
     memcpy(address+3,&offset,4);
     limit[2]=static_cast<unsigned char>(overlayBase+count);
-    overlayExtras=count;
+    for(int i=count;i<overlayInstalled;++i)overlayTable[overlayBase+i]=nullptr;
+    overlayInstalled=count;
     VirtualProtect(address,length,protection,&ignored);
     FlushInstructionCache(GetCurrentProcess(),address,length);
 }

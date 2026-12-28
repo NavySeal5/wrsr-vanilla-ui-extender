@@ -2,7 +2,9 @@
 #include <cassert>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
+#include <vector>
 #include <cmath>
 #include "tesmio_api.h"
 #include "places.h"
@@ -13,8 +15,8 @@ static menu::Sidebar sidebar;
 static menu::Place places[VUE_SETTINGS+1];
 static TsmBuildingSection sections[7];
 static TsmBuildingAction heating{};
-static unsigned displayedClicks,expectedClicks;
-static int registered,lines,panels,actions;
+static unsigned displayedClicks;
+static int registered,lines,actions;
 static void printLine(void*,void*,float x,float y,unsigned,const wchar_t* format,...){
     assert(x==112&&y==50+25*lines&&!wcscmp(format,L"%ls"));
     va_list args;
@@ -43,6 +45,7 @@ static std::wstring reportedMod,reportedReason;
 static HANDLE reportDone;
 static int dialogCount;
 static TsmMapLayer layers[3];
+static void (*resetMap)(void*);
 static const void* consume(const char* name,unsigned version){
     assert(!strcmp(name,TSM_SERVICE_VANILLA_UI_EXTENDER)&&version==1);
     static TsmVanillaUIExtenderApi api{sizeof(api),[](const TsmVanillaUIExtenderItem* p){return int(registry.add(p));},
@@ -68,34 +71,25 @@ static const void* consume(const char* name,unsigned version){
             return 1;
         },[](int target,const TsmPlaceTab* tab){
             assert(tab->structSize==sizeof(*tab)&&tab->draw&&tab->userData);
-            TsmSidebarAction a{sizeof(a),tab->id,tab->title,tab->order,[](void*){},tab->userData};
-            auto& place=places[target];
-            assert(place.add(target,&a));
-            place.entries.actions[0].draw=tab->draw;
-            return 1;
+            assert(target>=0&&target<VUE_MINIMAP);
+            TsmSidebarAction a{sizeof(a),tab->id,tab->title,tab->order,nullptr,tab->userData};
+            return int(places[target].add(target,&a,tab->draw));
         }};
     api.registerBuildingAction=[](const TsmBuildingAction* a){
         assert(a->structSize==sizeof(*a)&&a->click&&a->visible&&!strcmp(a->id,"vue_demo_h"));
-        assert(GetFileAttributesA("editor/maintab_vue_demo_h.png")!=INVALID_FILE_ATTRIBUTES);
-        TsmBuildingFrame f{};
-        f.asset="heating_plant_small";assert(a->visible(&f,a->userData));
-        f.asset="heating_plant_big";assert(a->visible(&f,a->userData));
-        f.asset="heating_endstation_big";assert(!a->visible(&f,a->userData));
         heating=*a;
         ++actions;
         return 1;
     };
-    api.registerSatietyPanel=[](const wchar_t* (*value)(double,void*),void* data){
-        assert(!wcscmp(value(71.44,data),L"71%"));
-        assert(!wcscmp(value(100,data),L"100%"));
-        assert(!wcscmp(value(-1,data),L"--"));
-        ++panels;
-        return 1;
-    };
     api.registerTexture=[](const char* path){
-        assert(!strcmp(path,"editor/maintab_vue_demo_h.png")&&GetFileAttributesA(path)!=INVALID_FILE_ATTRIBUTES);
+        assert(!strcmp(path,"editor/maintab_vue_demo_h.png"));
         ++textureCount;
         return 7;
+    };
+    api.registerRepublicReset=[](const char* id,void (*reset)(void*),void* data){
+        assert(!strcmp(id,"vue_demo.map")&&reset&&!data);
+        resetMap=reset;
+        return 1;
     };
     api.registerMapLayer=[](const TsmMapLayer* p){
         assert(layerCount<3&&p->structSize==sizeof(*p)&&p->draw&&p->visible);
@@ -299,6 +293,25 @@ static void testLoad(const TsmBuildingSection& details,const TsmMapFrame& base){
     assert(!load.visible(load.userData));
     assert(run(full)==1&&logged.find("map lines=0 ")!=std::string::npos&&
            logged.find("lines call=0.000 ms")!=std::string::npos);
+    for(int events:{1,2}){ // Direct load, then a return to the main menu and a load.
+        next(L"Map lines: 0");
+        next(L"Map lines: 1000");
+        check(10000);
+        assert(run(full+10)==1);
+        for(int i=0;i<events;++i){
+            resetMap(nullptr);
+            loadCalls=0;
+            for(auto& layer:layers){
+                assert(!layer.visible(layer.userData));
+                layer.draw(&map,layer.userData);
+            }
+            assert(!loadCalls&&text().empty());
+        }
+        details.draw(&f,nullptr);
+        assert(loadLabel==L"Map lines: 0"&&!load.visible(load.userData));
+        assert(!run(full-1)&&text()==L"Demo map layer|measuring|"&&run(1)==1);
+    }
+    puts("PASS republic reset clears demo layers, stress count and partial timing window");
     puts("PASS map line load test, count cycle, one lines call, lines in the square, rebuild and log limit");
 }
 static int lineCalls,projected;
@@ -379,6 +392,167 @@ static void testReport(HMODULE dll){
     api->structSize=sizeof *api;
     puts("PASS test report after the main menu dialog, with a target in the demo DLL");
 }
+static void checkIcon(const char* path){
+    DWORD attributes=GetFileAttributesA(path);
+    if(attributes==INVALID_FILE_ATTRIBUTES||(attributes&FILE_ATTRIBUTE_DIRECTORY)){
+        std::fprintf(stderr,"FAIL missing demo icon %s\n",path);
+        std::exit(1);
+    }
+}
+static void startDemo(TsmPluginStartFn start,bool oldApi,const TsmVanillaUIExtenderItem* first=nullptr){
+    registry={};
+    sidebar={};
+    for(auto& place:places)place={};
+    menuEntry={};
+    resetMap=nullptr;
+    legacy=oldApi;
+    registered=actions=textureCount=layerCount=iconCount=0;
+    logged.clear();
+    if(first)assert(registry.add(first));
+    assert(!start());
+    for(const char* missing:{"1.16 for drawing tools","1.26.1 and republic resets","1.21 for game icons",
+                             "1.25 for the Settings button"})
+        assert((logged.find(missing)!=std::string::npos)==legacy);
+    assert(textureCount==(legacy?0:1)&&layerCount==(legacy?0:3)&&iconCount==(legacy?0:1));
+    assert(registered==(legacy?2:7)&&actions==(legacy?0:1));
+    assert(sidebar.count==2&&places[VUE_SETTINGS].entries.count==(legacy?0:1));
+    assert(bool(resetMap)==!legacy);
+}
+static void testLegacy(){
+    assert(registry.count==12&&registry.used==5&&registry.customCount==1);
+    assert(!strcmp(sections[0].id,"vue_demo.plant")&&!strcmp(sections[1].id,"vue_demo.details"));
+    assert(sections[0].visible&&!sections[1].visible&&sections[0].order>sections[1].order);
+    for(int i=0;i<VUE_PLACE_COUNT;++i){
+        auto& row=places[i].entries;
+        assert(row.count==1&&row.actions[0].click&&!row.actions[0].draw&&row.actions[0].context);
+    }
+    puts("PASS legacy building sections and panel actions without tabs or map layers");
+}
+static void testSections(){
+    const auto& plant=sections[0];
+    const auto& details=sections[1];
+    const auto& top=sections[2];
+    assert(!strcmp(top.id,"vue_demo.top")&&!wcscmp(top.title,L"Demo - Top"));
+    assert(top.order<details.order&&!top.visible);
+    assert(plant.order>100&&details.order<100&&!details.visible&&plant.visible);
+    TsmBuildingFrame frame{};
+    frame.x=100;frame.y=50;frame.scale=1;frame.print=printLine;
+    for(int i=2;i<registered;++i){
+        lines=0;
+        assert(sections[i].draw(&frame,sections[i].userData)==25&&lines==1);
+    }
+    frame.asset="factory_with_a_long_asset_name";
+    lines=0;
+    assert(!plant.visible(&frame,nullptr)&&details.draw(&frame,nullptr)==75&&lines==3);
+    checkIcon("editor/maintab_vue_demo_h.png");
+    frame.asset="heating_endstation_big";
+    assert(!heating.visible(&frame,heating.userData));
+    unsigned expectedClicks=0;
+    for(auto asset:{"heating_plant_small","heating_plant_big"}){
+        frame.asset=asset;
+        assert(heating.visible(&frame,heating.userData));
+        heating.click(&frame,heating.userData);
+        ++expectedClicks;
+        displayedClicks=~0u;
+        lines=0;
+        assert(plant.visible(&frame,nullptr)&&plant.draw(&frame,nullptr)==75&&lines==3);
+        assert(displayedClicks==expectedClicks);
+        lines=0;
+        assert(details.draw(&frame,nullptr)==50&&lines==2);
+    }
+    puts("PASS building section order, plant filter and variable row heights");
+    testTools(details,places[VUE_ECONOMY]);
+}
+static void testPlaces(){
+    for(int i=0;i<VUE_PLACE_COUNT;++i){
+        const auto& row=places[i].entries;
+        assert(row.count==1);
+        const auto& a=row.actions[0];
+        assert(a.context&&a.key[9]=="evlorm"[i]);
+        assert(bool(a.draw)==(i!=VUE_MINIMAP)&&bool(a.click)==(i==VUE_MINIMAP));
+        if(a.draw){
+            TsmPlaceFrame body{};
+            body.place=i;body.x=112;body.y=50;body.scale=1;body.print=printLine;
+            lines=0;
+            a.draw(&body,a.context);
+            assert(lines==3);
+        }
+        char file[128];
+        sprintf_s(file,"editor/maintab_%s.png",a.key);
+        checkIcon(file);
+    }
+    const auto& settings=places[VUE_SETTINGS].entries.actions[0];
+    assert(settings.click&&settings.context&&!settings.draw&&!strcmp(settings.key,"vue_demo_s"));
+    assert(!wcscmp(settings.title,L"Settings"));
+    checkIcon("editor/maintab_vue_demo_s.png");
+    for(int i=0;i<2;++i){
+        const auto& action=sidebar.actions[i];
+        assert(action.click&&action.context&&action.order==(2-i)*10);
+        assert(!strcmp(action.key,i?"vue_demo_a":"vue_demo_b"));
+        assert(!wcscmp(action.title,i?L"Vanilla UI Extender Demo A":L"Vanilla UI Extender Demo B"));
+        char path[128];
+        sprintf_s(path,"editor/maintab_%s.png",action.key);
+        checkIcon(path);
+    }
+    assert(sidebar.actions[1].click==sidebar.actions[0].click);
+    puts("PASS two sidebar actions and seven panel locations");
+}
+static std::vector<std::string> menuOrder(){
+    registry.seal();
+    assert(registry.count==13&&registry.used==5&&registry.customCount==1);
+    std::vector<std::string> order;
+    for(int i=0;i<registry.count;++i){
+        const auto& button=registry.buttons[i];
+        order.emplace_back(button.tool.name);
+        for(int j=0;j<button.choiceCount;++j)
+            order.emplace_back(registry.choices[button.firstChoice+j].tool.name);
+    }
+    return order;
+}
+static void testMenu(const char* damId){
+    const int titles[]={0,0,0,0,0,0x10633,0x105d3,0x105d9,0x105eb,0x105ef};
+    const int gaps[]={0,0,0,0,0,-1,1,-1,0,-1};
+    int custom=0,categoryItems=0;
+    assert(!wcscmp(registry.custom[0].title,L"Vanilla UI Extender Demo"));
+    checkIcon("editor/bottomtab_vue_demo.png");
+    bool seen[13]{};
+    for(int i=0;i<registry.count;++i){
+        auto& b=registry.buttons[i];
+        if(!strcmp(b.tool.name,damId)){assert(custom==2);continue;}
+        int number=0;
+        assert(sscanf_s(b.tool.name,"vue_demo_%d",&number)==1);
+        assert(number>=1&&number<=12&&!seen[number]);
+        seen[number]=true;
+        char icon[64];
+        sprintf_s(icon,"gui/vue_demo_%d.png",number);
+        assert(!strcmp(icon,b.tool.icon)&&b.click&&b.context);
+        checkIcon(icon);
+        int expected=number==10?3:number==6?2:0;
+        assert(b.choiceCount==expected);
+        for(int j=0;j<expected;++j){
+            auto& child=registry.choices[b.firstChoice+j];
+            int value=(number==10?13:16)+j;
+            char key[64],path[64];
+            sprintf_s(key,"vue_demo_%d",value);
+            sprintf_s(path,"gui/vue_demo_%d.png",value);
+            assert(!strcmp(child.tool.name,key)&&!strcmp(child.tool.icon,path));
+            assert(child.click&&child.context);
+            checkIcon(path);
+        }
+        if(number>=10){
+            assert(b.category==&registry.custom[0].category&&number==10+categoryItems++);
+            assert(!wcscmp(b.title,number==12?L"Inspection":L"Planning"));
+            continue;
+        }
+        assert(b.nativeTitle==titles[number]);
+        if(number<=4){
+            assert(++custom==number);
+            assert(!wcscmp(b.title,number==1?L"Demo A":number==4?L"Demo B":L"Dams"));
+        }else assert(b.position==gaps[number]);
+    }
+    assert(custom==4&&categoryItems==3);
+    puts("PASS five native targets, new category, five choices and all demo icons");
+}
 int main(){
     testMeter();
     reportDone=CreateEventW(nullptr,TRUE,FALSE,nullptr);
@@ -396,161 +570,22 @@ int main(){
     available=true;
     TsmVanillaUIExtenderItem dam{sizeof(dam),"dynamic_rivers_dam","water","dynamic_rivers.dams",
         L"Dams","gui/dynamic_rivers_dam.png",100,10,[](void*){},nullptr};
-    for(int pass=0;pass<3;++pass){
-        registry={};
-        sidebar={};
-        for(auto& place:places)place={};
-        if(pass==1)assert(registry.add(&dam));
-        legacy=pass==0;
-        registered=panels=actions=0;
-        textureCount=layerCount=iconCount=0;
-        logged.clear();
-        assert(!start());
-        for(const char* missing:{"1.16 for drawing tools","1.17 for map layers","1.21 for game icons",
-                                 "1.25 for the Settings button"})
-            assert((logged.find(missing)!=std::string::npos)==legacy);
-        assert(textureCount==(legacy?0:1)&&layerCount==(legacy?0:3)&&iconCount==(legacy?0:1));
-        assert(registered==(legacy?2:7));
-        assert(actions==(legacy?0:1));
-        assert(panels==(legacy?0:1));
-        auto& plant=sections[0];
-        auto& details=sections[1];
-        if(!legacy){
-            const auto& top=sections[2];
-            assert(!strcmp(top.id,"vue_demo.top")&&!wcscmp(top.title,L"Demo - Top"));
-            assert(top.order<details.order&&!top.visible);
-        }
-        assert(plant.order>100&&details.order<100&&!details.visible&&plant.visible);
-        TsmBuildingFrame frame{};
-        frame.x=100;frame.y=50;frame.scale=1;frame.print=printLine;
-        for(int i=2;i<registered;++i){
-            lines=0;
-            assert(sections[i].draw(&frame,sections[i].userData)==25&&lines==1);
-        }
-        frame.asset="factory_with_a_long_asset_name";
-        lines=0;
-        assert(!plant.visible(&frame,nullptr)&&details.draw(&frame,nullptr)==75&&lines==3);
-        for(auto asset:{"heating_plant_small","heating_plant_big"}){
-            frame.asset=asset;
-            lines=0;
-            if(!legacy){
-                heating.click(&frame,heating.userData);
-                ++expectedClicks;
-            }
-            displayedClicks=~0u;
-            assert(plant.visible(&frame,nullptr)&&plant.draw(&frame,nullptr)==75&&lines==3);
-            lines=0;
-            assert(displayedClicks==expectedClicks);
-            assert(details.draw(&frame,nullptr)==50&&lines==2);
-        }
-        puts("PASS building section order, plant filter and variable row heights");
-        if(pass==1){
-            testTools(details,places[VUE_ECONOMY]);
-        }
-        if(pass==2)assert(registry.add(&dam));
-        assert(sidebar.count==2);
-        for(int i=0;i<VUE_PLACE_COUNT;++i){
-            auto& p=places[i];
-            assert(p.entries.count==1);
-            auto& a=p.entries.actions[0];
-            assert(a.click&&a.context&&a.key[9]=="evlorm"[i]);
-            assert(bool(a.draw)==(!legacy&&i!=VUE_MINIMAP));
-            if(a.draw){
-                TsmPlaceFrame body{};
-                body.x=112;body.y=50;body.scale=1;body.print=printLine;
-                lines=0;
-                a.draw(&body,a.context);
-                assert(lines==3);
-            }
-            char file[128];
-            sprintf_s(file,"editor/maintab_%s.png",a.key);
-            assert(GetFileAttributesA(file)!=INVALID_FILE_ATTRIBUTES);
-            TsmSidebarAction next{sizeof(next),"other",L"Test",1,a.click,a.context};
-            assert(p.add(i,&next)&&!p.add(i,&next));
-            next.id="third";
-            assert(p.add(i,&next)==(i!=VUE_MINIMAP));
-            p.seal();
-            assert(!strcmp(p.entries.actions[0].key,"other")&&!p.add(i,&next));
-            if(i>=VUE_VEHICLES&&i<=VUE_REPLACEMENT)continue;
-            for(float scale:{.75f,1.f,1.5f}){
-                auto r=menu::cell(i,0,800*scale,50*scale,55*scale,scale);
-                auto s=menu::cell(i,1,800*scale,50*scale,55*scale,scale);
-                assert(r.contains(r.x,r.y)&&!r.contains(r.x+r.size,r.y));
-                assert(!r.contains(s.x,s.y)&&!s.contains(r.x,r.y));
-            }
-        }
-        auto& settings=places[VUE_SETTINGS];
-        assert(settings.entries.count==(legacy?0:1));
-        if(!legacy){
-            auto& a=settings.entries.actions[0];
-            assert(a.click&&a.context&&!a.draw&&!strcmp(a.key,"vue_demo_s")&&!wcscmp(a.title,L"Settings"));
-            assert(GetFileAttributesA("editor/maintab_vue_demo_s.png")!=INVALID_FILE_ATTRIBUTES);
-        }
-        for(int i=0;i<2;++i){
-            auto& action=sidebar.actions[i];
-            assert(action.click&&action.context&&action.order==(2-i)*10);
-            assert(!strcmp(action.key,i?"vue_demo_a":"vue_demo_b"));
-            assert(!wcscmp(action.title,i?L"Vanilla UI Extender Demo A":L"Vanilla UI Extender Demo B"));
-            char path[128];
-            sprintf_s(path,"editor/maintab_%s.png",action.key);
-            assert(GetFileAttributesA(path)!=INVALID_FILE_ATTRIBUTES);
-        }
-        // A uses the normal click function, the same as B. A call would open a dialog.
-        assert(sidebar.actions[1].click==sidebar.actions[0].click);
-        registry.seal();
-        assert(registry.count==(pass?13:12));
-        const int titles[]={0,0,0,0,0,0x10633,0x105d3,0x105d9,0x105eb,0x105ef};
-        const int gaps[]={0,0,0,0,0,-1,1,-1,0,-1};
-        int custom=0,categoryItems=0;
-        assert(registry.customCount==1&&!wcscmp(registry.custom[0].title,L"Vanilla UI Extender Demo"));
-        assert(GetFileAttributesA("editor/bottomtab_vue_demo.png")!=INVALID_FILE_ATTRIBUTES);
-        bool seen[13]{};
-        for(int i=0;i<registry.count;++i){
-            auto& b=registry.buttons[i];
-            if(!strcmp(b.tool.name,dam.id)){assert(pass&&custom==2);continue;}
-            int number=0;
-            assert(sscanf_s(b.tool.name,"vue_demo_%d",&number)==1);
-            assert(number>=1&&number<=12&&!seen[number]);
-            seen[number]=true;
-            char icon[64];
-            sprintf_s(icon,"gui/vue_demo_%d.png",number);
-            assert(!strcmp(icon,b.tool.icon)&&b.click&&b.context);
-            int expected=number==10?3:number==6?2:0;
-            assert(b.choiceCount==expected);
-            for(int j=0;j<expected;++j){
-                auto& child=registry.choices[b.firstChoice+j];
-                int value=(number==10?13:16)+j;
-                char key[64],path[64];
-                sprintf_s(key,"vue_demo_%d",value);
-                sprintf_s(path,"gui/vue_demo_%d.png",value);
-                assert(!strcmp(child.tool.name,key)&&!strcmp(child.tool.icon,path));
-                assert(GetFileAttributesA(path)!=INVALID_FILE_ATTRIBUTES&&child.click&&child.context);
-            }
-            if(number>=10){
-                assert(b.category==&registry.custom[0].category&&number==10+categoryItems++);
-                assert(!wcscmp(b.title,number==12?L"Inspection":L"Planning"));
-                continue;
-            }
-            assert(b.nativeTitle==titles[number]);
-            if(number<=4){
-                assert(++custom==number);
-                assert(!wcscmp(b.title,number==1?L"Demo A":number==4?L"Demo B":L"Dams"));
-            }else assert(b.position==gaps[number]);
-            assert(GetFileAttributesA(icon)!=INVALID_FILE_ATTRIBUTES);
-        }
-    }
-    testReport(dll);
-    // Load the demo again. No building section has drawn then.
-    assert(FreeLibrary(dll));
-    dll=LoadLibraryW(L".\\VanillaUIExtenderDemo.dll");
-    assert(dll);
-    init=(TsmPluginInitFn)GetProcAddress(dll,TSM_EXPORT_INIT);
-    start=(TsmPluginStartFn)GetProcAddress(dll,TSM_EXPORT_START);
-    registry={};sidebar={};
-    for(auto& place:places)place={};
-    legacy=false;registered=textureCount=layerCount=0;
-    assert(!init(&h,&info)&&!start()&&layerCount==3);
+    startDemo(start,true);
+    testLegacy();
+
+    startDemo(start,false,&dam);
+    const auto order=menuOrder();
+    testMenu(dam.id);
+    // Check map visibility before the first building section draws.
     for(const auto& layer:layers)assert(!layer.visible(layer.userData));
     testMap(sections[1]);
-    puts("PASS demo DLL, five native targets, missing service, both Dam orders and new category, two sections, five level 3 choices, two sidebar actions, seven UI locations and all icon paths");
+    testSections();
+    testPlaces();
+
+    startDemo(start,false);
+    assert(registry.add(&dam));
+    assert(menuOrder()==order);
+    puts("PASS same construction menu and choices in both Dam registration orders");
+    testReport(dll);
+    CloseHandle(reportDone);
 }

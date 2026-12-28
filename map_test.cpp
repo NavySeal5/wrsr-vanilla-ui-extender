@@ -1,5 +1,7 @@
 #include <cassert>
 #include <cstdarg>
+#include <cstdio>
+#include <cstring>
 #include <limits>
 #include <string>
 #include <vector>
@@ -316,7 +318,11 @@ void timing(){
 }
 }
 
-int main(){
+int main(int argc,char** argv){
+    if(argc>2||(argc==2&&std::strcmp(argv[1],"--timing"))){
+        std::fputs("Usage: map_test.exe [--timing]\n",stderr);
+        return 2;
+    }
     static TsmHost stub{};
     stub.exeBase=image;stub.exeSize=sizeof image;
     stub.log=logLine;stub.faultFilter=filter;stub.readablePtr=readable;
@@ -341,5 +347,5 @@ int main(){
     projection();
     faults();
     states();
-    timing();
+    if(argc==2)timing();
 }

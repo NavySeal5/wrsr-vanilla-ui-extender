@@ -129,6 +129,11 @@ void testOrder(){
     CHECK(!said("two mods")); // The same item, for example of its author.
     puts("PASS numeric item order and duplicate warnings");
 }
+bool loadFault(){
+    __try {load("editor/a.png");}
+    __except(EXCEPTION_EXECUTE_HANDLER){return true;}
+    return false;
+}
 void testRedirect(){
     reset();
     CHECK(icons::resolve("editor/c.png","editor/c.png")==icons::Ready);
@@ -161,6 +166,23 @@ void testRedirect(){
     std::string expected;
     CHECK(icons::narrow(subscribedFile(L"20",L"a.png"),expected));
     CHECK(call.path==expected&&call.prefix.empty()&&prefix=="Q:/other/"&&prefixes=="[][Q:/other/]");
+    auto native=[]{
+        icons::previous=fakeLoad;
+        result=0;
+        CHECK(prefix=="Q:/other/"&&load("native.png")==0&&call.prefix==prefix&&call.path=="native.png");
+    };
+    native();
+    CHECK(!load("editor/a.png")&&call.prefix.empty());
+    native();
+    icons::previous=[](void*,const char*,int,int,unsigned,int)->int{throw 7;};
+    try {load("editor/a.png");CHECK(false);}catch(int code){CHECK(code==7);}
+    native();
+    icons::previous=[](void*,const char*,int,int,unsigned,int){
+        RaiseException(0xe0012345,0,0,nullptr);return 1;
+    };
+    CHECK(loadFault());
+    native();
+    puts("PASS prefix and next native request after success, error, C++ and Windows exceptions");
     CHECK(icons::fromFolder(L"C:\\a\\b\\",L"c:\\A\\x\\y.png")==L"../x/y.png");
     CHECK(icons::fromFolder(L"C:\\a",L"D:\\a\\y.png").empty());
     puts("PASS full path with an empty prefix for a different drive");
@@ -175,14 +197,26 @@ void testChain(){
     reset();
     static int data;
     setSlot(&data);
+    write(subscribedFile(L"20",L"maintab_a.png"));
     problems::hookReady=+[](){return true;};
     problems::count=0;
     CHECK(icons::resolve("editor/a.png","editor/a.png")==icons::Unavailable);
     CHECK(icons::resolve("editor/b.png","editor/b.png")==icons::Unavailable);
+    CHECK(icons::hookState<0);
+    CHECK(!iconReady("a",L"maintab"));
     CHECK(hooked()==&data&&problems::count==1&&!icons::count);
-    CHECK(!iconReady("a",L"maintab")||icons::hookState<0);
     CHECK(icons::resolve("editor/c.png","editor/c.png")==icons::Ready); // Needs no hook.
     puts("PASS unavailable hook fails only icons that need it and reports one problem");
+}
+void testPathFormat(){
+    const std::string longest=std::string(123,'a')+".png";
+    CHECK(icons::validPath(longest.c_str())&&!icons::validPath(("a"+longest).c_str()));
+    CHECK(icons::validPath("editor/speed_fast.png"));
+    for(const char* path:{(const char*)nullptr,"",".png","editor","/a.png","\\a.png","C:/a.png",
+                         "../a.png","editor/../editor/a.png","editor\\a.png","editor/a.dds",
+                         "bad\nname.png","a*.png","a?.png","a\".png","a<.png","a>.png","a|.png"})
+        CHECK(!icons::validPath(path));
+    puts("PASS icon path format and the 127 byte limit");
 }
 void testChoices(){
     reset();
@@ -194,11 +228,7 @@ void testChoices(){
     for(const char* id:{(const char*)nullptr,"","Upper","a b","../a",
                         "0123456789012345678901234567890123456789012345678901234567890123"})
         CHECK(!useIcon(id,"editor/speed_fast.png"));
-    static char longPath[200];
-    memset(longPath,'a',150);memcpy(longPath+150,".png",5);
-    for(const char* path:{(const char*)nullptr,"",".png","/editor/a.png","C:/a.png","../a.png",
-                          "editor\\speed_fast.png","editor/speed_fast.dds","editor/none.png",(const char*)longPath})
-        CHECK(!useIcon("pick",path));
+    CHECK(!useIcon("pick","editor\\speed_fast.png")&&!useIcon("pick","editor/none.png"));
     CHECK(!icons::idCount&&!icons::hookState);
     CHECK(useIcon("pick","editor/speed_fast.png")&&!icons::hookState&&!icons::count);
     CHECK(useIcon("pick","editor/pick.png")&&useIcon("pick","editor/speed_fast.png"));
@@ -221,17 +251,17 @@ void testChoices(){
     puts("PASS button and category icons from mods, the game and a retry");
 
     Registry r;
-    TsmVanillaUIExtenderItem item{sizeof(item),"one","water","s",L"Section",longPath,0,0,[](void*){},nullptr};
+    const auto longPath=std::string(124,'a')+".png";
+    TsmVanillaUIExtenderItem item{sizeof(item),"one","water","s",L"Section",longPath.c_str(),0,0,[](void*){},nullptr};
     CHECK(!r.add(&item));
-    longPath[127]=0;CHECK(r.add(&item));
+    item.icon=longPath.c_str()+1;CHECK(r.add(&item));
     TsmVanillaUIExtenderChoice options[]={{"x","editor/a.png",[](void*){},nullptr},
                                           {"y","editor/b.png",[](void*){},nullptr}};
     auto push=+[](List*,Tool* const*){};
     CHECK(r.attach("one",options,2,push)&&r.used==2);
     r.detach("one");
     CHECK(!r.used&&!r.buttons[0].choiceCount&&r.attach("one",options,2,push));
-    CHECK(sizeof api==api.structSize&&offsetof(TsmVanillaUIExtenderApi,useIcon)==
-          offsetof(TsmVanillaUIExtenderApi,reportProblem)+sizeof api.reportProblem&&api.useIcon==useIcon);
+    CHECK(sizeof api==api.structSize&&api.useIcon==useIcon);
     puts("PASS icon path limit, removed choices and the new API entry");
 }
 void testPaths(){
@@ -268,6 +298,58 @@ void testPaths(){
     CHECK(icons::locate("editor/long.png",found)&&found.file==wipFile(L"9100000001",L"long.png"));
     puts("PASS too long path uses the next place");
 }
+void testCallbackFaults(){
+    reset();
+    write(gameFile(L"active.png"));
+    callbacks::log=logLine;
+    static int filters,draws,clicks;
+    callbacks::filter=[](const char* id,void* info)->long{
+        CHECK(!strcmp(id,"first")&&info);
+        ++filters;
+        return EXCEPTION_EXECUTE_HANDLER;
+    };
+    TsmVanillaUIExtenderItem item{sizeof(item),"first","water","s",L"Section","editor/base.png",
+        0,1,[](void*){++clicks;},nullptr};
+    CHECK(registry.add(&item));
+    CHECK(api.setActiveIcon(item.id,"editor/active.png",[](void*)->int{
+        if(draws)RaiseException(0xe0012345,0,0,nullptr);
+        return 1;
+    }));
+    item.id="next";item.itemOrder=2;
+    CHECK(registry.add(&item));
+    CHECK(api.setActiveIcon(item.id,"editor/active.png",[](void*)->int{
+        if(draws>3)throw 1;
+        return 1;
+    }));
+    registry.beginMenu();
+    auto& first=registry.buttons[0];
+    auto& next=registry.buttons[1];
+    first.tool.texture=next.tool.texture=&clicks;
+    originalDraw=reinterpret_cast<void*>(+[](void*,Tool* tool,Tool**,float,float,float,int,bool,bool){
+        if(!tool->texture)tool->texture=&draws;
+        ++draws;
+        return false;
+    });
+    auto draw=[](Button& b){drawItem(host->exeBase+worldRva,&b.tool,nullptr,0,0,1,0,true,false);};
+    logged.clear();
+    draw(first);
+    CHECK(first.showingActive&&first.tool.texture==&draws);
+    draw(first);
+    CHECK(!first.showingActive&&!first.isActive&&first.tool.texture==&clicks&&!strcmp(first.tool.icon,item.icon));
+    CHECK(filters==1&&draws==2&&said("failed callback for first"));
+    draw(next);
+    CHECK(next.showingActive&&next.tool.texture==&draws);
+    logged.clear();
+    draw(first);
+    CHECK(logged.empty()&&filters==1&&first.tool.texture==&clicks);
+    draw(next);
+    CHECK(!next.isActive&&next.tool.texture==&clicks&&said("failed callback for next")&&filters==1);
+    Tool* selected=&first.tool;
+    registry.dispatch(selected,selected,true);
+    registry.finishClick(selected);
+    CHECK(clicks==1&&!selected&&draws==5);
+    puts("PASS active icon faults restore the normal texture, log once and preserve draws and clicks");
+}
 void testSetting(){
     reset();
     const auto other=root+L"\\library";
@@ -298,6 +380,8 @@ int main(){
     CHECK(SetCurrentDirectoryW(game.c_str()));
 
     TsmHost stub{};
+    static unsigned char memory[0xab0000];
+    stub.exeBase=memory;
     stub.log=logLine;
     stub.readablePtr=[](const void*,size_t){return 1;};
     host=&stub;
@@ -309,9 +393,11 @@ int main(){
     testOrder();
     testRedirect();
     testChain();
+    testPathFormat();
     testChoices();
     testPaths();
     testSetting();
+    testCallbackFaults();
     SetCurrentDirectoryW(file);
     remove(root);
 }

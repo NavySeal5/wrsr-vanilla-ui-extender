@@ -99,6 +99,19 @@ void messageBox(const wchar_t* text,const wchar_t* title){
 bool (*hookReady)()=mainReady;
 void (*dialog)(const wchar_t* text,const wchar_t* title)=messageBox;
 
+// This advice applies only to the current construction menu. A reload
+// restores the native tools, so never add it to the startup report.
+void constructionFailure(const char* id){
+    host->log("Vanilla UI Extender construction action %s failed. Reload the republic to restore the original buttons.",id);
+    if(showing)return;
+    wchar_t name[64]{},text[256];
+    MultiByteToWideChar(CP_ACP,0,id,-1,name,int(std::size(name)));
+    swprintf_s(text,L"Construction action %ls failed.\nReload the republic to restore the original buttons.",name);
+    showing=true;
+    dialog(text,L"Vanilla UI Extender");
+    showing=false;
+}
+
 int report(const TsmProblem* p){
     Entry e{};
     const void* site=nullptr;

@@ -38,16 +38,16 @@ bool add(const TsmBuildingAction* p){
     ++count;
     return true;
 }
+void clearIcons(){
+    for(int i=0;i<count;++i)buttons[i].texture=nullptr;
+}
 void loadIcons(void* manager,CreateTexture create){
     sealed=true;
     for(int i=0;i<count;++i){
         auto& a=buttons[i];
         char path[128];
         sprintf_s(path,"editor/maintab_%s.png",a.key);
-        a.texture=create(manager,path);
-        if(!a.texture){host->log("Vanilla UI Extender cannot load %s",path);continue;}
-        auto methods=*static_cast<void***>(a.texture);
-        reinterpret_cast<LoadTexture>(methods[2])(a.texture,path,0,0,1,0);
+        a.texture=loadTexture(manager,create,path);
     }
 }
 bool invoke(Button& a,const TsmBuildingFrame& f,bool click){

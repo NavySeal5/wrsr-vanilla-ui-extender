@@ -1,8 +1,12 @@
-# Vanilla UI Extender 1.25.1
+# Vanilla UI Extender 1.26.4
 
 Vanilla UI Extender adds [extra buttons](#extra-buttons), [left sidebar actions](SIDEBAR.md), construction categories, sections and buttons in Workers & Resources 1.2.0.9.
 It uses TesmioLoader API 4. Build with Visual Studio 2022 and PowerShell.
 Run ./build.ps1 -Sdk PATH with the loader src directory. The script runs the local tests.
+Run `./build_demo.ps1 -Sdk PATH` for the demo tests and icon checks.
+For an optional measurement, run `./build/map_test.exe --timing` after the build.
+It measures projection and clipping for 10,000 lines. The [in-game checklist](IN-GAME-CHECKLIST.md)
+includes the separate frame time test with drawing.
 
 Close the game. Copy build/VanillaUIExtender.dll to tesmioloader/plugins in the game folder.
 Enable Vanilla UI Extender in the launcher. Restart the game. Replace this DLL to update.
@@ -75,6 +79,10 @@ icon must come from a different file. If it cannot do that, the registration of 
 icon fails and the player gets a problem report. The log of a game session on
 2026-12-24 shows that the icons came from `workshop_wip`.
 
+On an interface reload, the extender clears the old button and canvas textures.
+If a mod texture fails to load, the extender logs its path and continues with the
+next texture. It tries the file again on the next reload.
+
 ## Upgrade from BuildMenu
 
 Close the game. Move BuildMenu.dll and BuildMenuDemo.dll out of the plugins
@@ -85,12 +93,20 @@ Keep only one provider active. The service identifier stays `Tesmio.BuildMenu`
 at version 1 for existing plugins. Older source code can include the
 compatibility header `buildmenu_api.h` alongside `vanilla_ui_extender_api.h`.
 
-The optional demo adds a live satiety panel to the right of happiness. See [Top bar](TOP_BAR.md).
-
 ## Shared drawing and map services
 
 Versions 1.16 and 1.17 add drawing tools and map layers for plugin authors.
 See [Drawing and map](DRAWING.md). These functions were not tested in the game yet.
+
+Version 1.26.1 adds `registerRepublicReset(id, reset, data)`. Check the table size and the
+function pointer before use. Register during startup with a unique ID of 1 to 63 bytes.
+The limit is 32 registrations. The function returns 1 for an accepted registration.
+The extender calls `reset(data)` on each construction menu rebuild and once on return
+to the main menu. Clear temporary map data in this callback. A direct load can reuse
+the same world address. A menu rebuild can also reset data in the same republic.
+
+The version 1 service keeps the old `registerSatietyPanel` entry. Since 1.26, the
+function returns 0. The extender does not install the satiety panel.
 
 The extender does not supply windows. It supplies the buttons that are the entry points.
 Each mod opens and draws its own window from the callback of its button.
@@ -148,7 +164,7 @@ Limits:
 Custom Time 0.2.0 can add 5x and 10x to the right of the fast button.
 Install both DLLs and restart the game. The weather and population panels move
 to the right. At large UI scales, the extender reduces the space between indicators.
-See [Top bar](TOP_BAR.md) for the API, layout limits and custom panel investigation.
+See [Top bar](TOP_BAR.md) for the API, layout limits and tests.
 Set the optional `icon` field on `TsmSpeedButton` to provide a PNG path
 relative to `media_soviet`; see [Icons for mods](#icons-for-mods) and [Top bar](TOP_BAR.md).
 
@@ -163,12 +179,29 @@ Choose a category from [the category list](CATEGORIES.md). Supply unique ASCII i
 a section title (127 UTF-16 units maximum) and an icon path (127 bytes maximum, see [Icons for mods](#icons-for-mods)).
 Use the same section ID, title and sectionOrder to share a custom section.
 Lower orders come first. IDs break ties. The service copies all strings.
+From version 1.26.4, the extender runs construction button and choice callbacks
+after the game draws the full menu in the same frame. If the game rebuilds
+the menu or the player leaves the republic first, the extender cancels the click.
 Keep the callback and context valid until exit. Queue work and return immediately.
 Register only during startup. The limit is 64 custom buttons and 128 total items per category.
 
 Test in a disposable republic. Check Water and Sewage, click each custom button,
 then reload and check for duplicates. Test both plugin load orders. Other plugins
 that patch the same native functions directly can prevent registration.
+
+### Active construction button icons
+
+Version 1.26 adds `setActiveIcon(id, path, isActive)`. Call it once after the extender
+accepts a construction button and before the menu is built. Use a button without choices.
+Give the path to a second PNG relative to `media_soviet`. Use the same dimensions as the first PNG.
+Check that the API table includes `setActiveIcon` before you call it.
+
+The function returns 1 on success. A rejected request leaves the original button available.
+The extender calls `isActive(userData)` when it draws the button. Return a nonzero value
+to show the second PNG. Read a flag in the callback. Do not block or change the menu.
+The button keeps the same click action in both states. The game loads each texture on first use.
+If the callback fails, the extender restores the normal icon, logs the button ID and
+stops calling that callback. The click action stays available.
 
 ## Main menu
 
@@ -249,7 +282,15 @@ request for the same button returns 1. The extender applies these requests after
 `registerNative`, so positions still refer to the original section. A section
 without buttons is removed. A category always keeps at least one button. Buttons
 of plugins are not removed. A button that does not exist only changes the count
-in the loader log. Make sure that your replacement works before you hide a button.
+in the loader log. If a button is missing or a click action fails, the next menu
+build keeps all native buttons in that category. This includes failed group choices.
+If the game rebuilds the menu during a replacement callback, that build also
+keeps the native buttons. The next build checks the replacement again.
+If the extender removed a native button in that category, a failed click shows
+a warning in the current republic. Reload the republic to restore the native buttons.
+An icon failure alone does not disable a click action. The extender also keeps
+native buttons if it cannot verify the game function that releases the choices
+of a removed button.
 
 ## Native integration
 
@@ -331,6 +372,9 @@ is 128 choices across all groups. No further nesting is available.
 The game binds the first choice at RVA 0x54DF0. The native builder adds
 tool pointers with 0x20C00. The draw loop checks the list length at 0x9BB01.
 Both paths at 0x9BF50 and 0x9BFDD use the existing selection hook.
+The game sets the choice count once and reads the open group for each choice.
+The extender waits for the call at 0x33A5C2 to return before it runs a click
+callback. The callback can then close the panel or change the group.
 
 ### Columns of a choice group
 
@@ -369,8 +413,12 @@ if (api && api->structSize >= offsetof(TsmVanillaUIExtenderApi, rememberChoice)
 
 - At the start, the button shows its own icon. A click opens the group.
 - After the player uses a choice, the button shows the icon of this choice.
-- A click on the button then uses this choice again. Its callback runs at the
-  next menu draw, and the group closes.
+- A click on the button then uses this choice again. The extender closes the group
+  only if the callback succeeds and the same group is still open in the same menu.
+- If the panel closes during a successful click, the button keeps the choice
+  and its tool. The button shows the choice icon when the panel opens again.
+- If that callback fails, the group returns to its original icon. The other
+  choices stay available. This also applies if the group closed before the callback.
 - A second click while the tool of this choice is active clears the tool and
   opens the group.
 - A new world load shows the button icon again.
@@ -441,6 +489,13 @@ Economy buttons follow the last visible game tab. If the row is full, the
 other buttons use the title strip. Vehicles, Lines, Overlays and Replacement use the
 [game's icon rows](SIDEBAR.md#panel-controls). Vehicle modes that show
 only the first six tabs also hide the extra buttons.
+If a panel callback fails, the extender removes its control from the row.
+The other controls keep their order and actions. If the overlay count changes
+unexpectedly, only the native controls remain active. If the extender cannot
+verify the table or its limits, it skips the unsafe draw.
+The extra controls return automatically when the table and count are valid again
+and the same set of textures is still loaded. After a reload, the extender waits
+for a successful table update.
 Older plugins that request location 6 or 7 get a return value of zero.
 
 Since 1.25, `VUE_SETTINGS` adds icon buttons to the "Other" row on the first page

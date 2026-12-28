@@ -5,10 +5,6 @@ using Mouse=float*(*)(void*,float*);
 struct Point {float x,y,z;};
 using Position=void(*)(void*,const Point*);
 Chain dimensions,position,drawPanel,mouse,press,consume,centerText;
-Chain rightText;
-using Value=const wchar_t*(*)(double,void*);
-Value panelValue{};
-void* panelData{};
 speed::Row row;
 speed::Layout* positions;
 unsigned draws;
@@ -16,7 +12,6 @@ bool visible;
 bool speedPress;
 float scale,midpoint;
 using CreateTexture=void*(*)(void*,const char*);
-using LoadTexture=void(*)(void*,const char*,int,int,int,int);
 using SetTexture=void(*)(void*,int,void*);
 
 void drawBar(void* panel,float u0,float v0,float u1,float v1,float depth,bool render){
@@ -28,8 +23,8 @@ void drawBar(void* panel,float u0,float v0,float u1,float v1,float depth,bool re
     scale=building::read<float>(b+0x9dc08c);
     midpoint=building::read<int>(b+0x9e0374)*.5f;
     // The alternate HUD draws a fourth native button in this space.
-    visible=(row.count||panelValue)&&scale>=.25f&&scale<=4&&midpoint>0&&!b[worldRva+0x10c0];
-    *positions=speed::layout(visible?row.count:0,visible?2*midpoint/scale:0,visible&&panelValue);
+    visible=row.count&&scale>=.25f&&scale<=4&&midpoint>0&&!b[worldRva+0x10c0];
+    *positions=speed::layout(visible?row.count:0,visible?2*midpoint/scale:0);
     auto size=reinterpret_cast<Size>(dimensions.get());
     auto place=reinterpret_cast<Position>(position.get());
     if(!visible||!size||!place||positions->extension<=0){
@@ -102,7 +97,7 @@ void drawSpeed(void* panel,float a,float b,float c,float d,float e,bool f){
     speed::Button* selected=nullptr;
     for(unsigned i=0;i<row.count;++i){
         auto& item=row.buttons[i];
-        if(item.active&&item.active(item.data)){selected=&item;break;}
+        if(callbacks::active(item.id,item.active,item.data)){selected=&item;break;}
     }
     if(panel&&selected&&(!strcmp(selected->id,"custom_time.first")||!strcmp(selected->id,"custom_time.second"))){
         // The native fast button still owns its click and collision state.
@@ -115,7 +110,7 @@ void drawSpeed(void* panel,float a,float b,float c,float d,float e,bool f){
         original(panel,a,b,c,d,e,f);
         memcpy(nativeTint,previous,sizeof previous);
         if(overFast){
-            if(speedPress)selected->click(selected->data);
+            if(speedPress)callbacks::click(selected->id,selected->click,selected->data);
         }
     }else original(panel,a,b,c,d,e,f);
     for(unsigned i=0;i<row.count;++i){
@@ -124,7 +119,7 @@ void drawSpeed(void* panel,float a,float b,float c,float d,float e,bool f){
         if(hover){
             auto down=reinterpret_cast<Press>(press.get());
             auto take=reinterpret_cast<Press>(consume.get());
-            if(down&&take&&down(input)&&take(input))button.click(button.data);
+            if(down&&take&&down(input)&&take(input))callbacks::click(button.id,button.click,button.data);
         }
         bool active=selected==&button;
         unsigned color=active?0xffce2727u:hover?0xff24170fu:0xff785e52u;
@@ -217,67 +212,15 @@ int registerButtons(const TsmSpeedButton* items,unsigned count){
     bool hasIcon=false;
     for(unsigned i=0;i<count;++i)if(items[i].icon&&*items[i].icon){
         // A missing file keeps the text label.
-        if(icons::resolve(items[i].icon,items[i].icon)==icons::Unavailable)return 0;
+        if(icons::resolve(items[i].icon,items[i].icon)!=icons::Ready){
+            candidate.buttons[row.count+i].icon[0]=0;
+            continue;
+        }
         hasIcon=true;
     }
     if(hasIcon&&!ensureIcons())host->log("Vanilla UI Extender uses speed text because icon loading is unavailable");
     row=candidate;
     host->log("Vanilla UI Extender registered %u speed buttons",count);
-    return 1;
-}
-// These two native calls have fixed formats, %ls and %.0f%% respectively.
-void populationText(void* manager,void* font,float x,float y,unsigned color,const wchar_t* format,...){
-    auto print=reinterpret_cast<decltype(TsmBuildingFrame::print)>(rightText.get());
-    if(!print)return;
-    va_list args;
-    va_start(args,format);
-    auto text=va_arg(args,const wchar_t*);
-    va_end(args);
-    print(manager,font,x+(positions->populationEnd-140)*scale,y,color,format,text);
-}
-void indicatorText(void* manager,void* font,float x,float y,unsigned color,const wchar_t* format,...){
-    auto print=reinterpret_cast<decltype(TsmBuildingFrame::print)>(rightText.get());
-    if(!print)return;
-    va_list args;
-    va_start(args,format);
-    double percent=va_arg(args,double);
-    va_end(args);
-    auto text=panelValue?panelValue(percent,panelData):nullptr;
-    if(text&&*text&&wcsnlen(text,5)<=4)print(manager,font,x,y,color,L"%ls",text);
-    else print(manager,font,x,y,color,format,percent);
-}
-bool installPanel(){
-    auto base=host->exeBase;
-    auto limit=base+0x33a541;
-    static constexpr unsigned char loop[]={0x83,0xfe,4,0x0f,0x8c,0xc6,0xfa,0xff,0xff};
-    if(memcmp(limit,loop,sizeof loop)||
-       !rightText.resolve("?PrintRightUnicode@C3D_FONTMANAGER@@QEAAXPEAVC3D_FONT@@MMKPEB_WZZ",0x57f30,0x8b1918,"indicator text")||
-       !redirect(0x339fd9,"\xf3\x44\x0f\x10\x25\x0a\x80\x61\x00",9,&positions->icon)||
-       !redirect(0x33a1f0,"\xf3\x0f\x59\x15\xf4\x7e\x61\x00",8,&positions->textEnd)||
-       !redirect(0x33a26f,"\xf3\x0f\x59\x15\x75\x7e\x61\x00",8,&positions->textEnd)||
-       !redirect(0x33a2fb,"\xf3\x0f\x59\x15\xe9\x7d\x61\x00",8,&positions->textEnd)||
-       !redirect(0x33a387,"\xf3\x0f\x59\x15\x5d\x7d\x61\x00",8,&positions->textEnd)||
-       !redirect(0x33a413,"\xf3\x0f\x59\x15\xd1\x7c\x61\x00",8,&positions->textEnd)||
-       !routeSidebarCall(base+0x33a460,rightText.slot,reinterpret_cast<void*>(indicatorText))||
-       !routeSidebarCall(base+0x33a1b6,rightText.slot,reinterpret_cast<void*>(populationText)))return false;
-    // Enable the existing fifth iteration only after all dependencies are ready.
-    DWORD old,ignored;
-    if(!VirtualProtect(limit,sizeof loop,PAGE_EXECUTE_READWRITE,&old))return false;
-    bool ok=!memcmp(limit,loop,sizeof loop);
-    if(ok)limit[2]=5;
-    VirtualProtect(limit,sizeof loop,old,&ignored);
-    FlushInstructionCache(GetCurrentProcess(),limit,sizeof loop);
-    return ok;
-}
-int registerPanel(Value value,void* data){
-    if(!value||panelValue||row.sealed||!ensureBar()||!installPanel()){
-        host->log("Vanilla UI Extender rejected satiety panel. Check registration and native bindings.");
-        if(value&&!panelValue&&!row.sealed)selfProblem(L"The satiety panel is off. The game version or another mod does not match.");
-        return 0;
-    }
-    panelValue=value;
-    panelData=data;
-    host->log("Vanilla UI Extender registered satiety panel");
     return 1;
 }
 }

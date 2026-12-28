@@ -42,7 +42,7 @@ unsigned char image[0xae9000],window[0x6c5],site[0x608],def[0x36c];
 Byte* screenPanel=image+0xa08070;
 struct Object {void** table;int loads;};
 void* slots[15];
-Object white{slots,0},buttonArt{slots,0},made[70];
+Object white{slots,0},buttonArt{slots,0};
 void* bound{};
 struct Record {
     PanelState geometry;
@@ -94,7 +94,7 @@ void clip(float top,float bottom,float offset){
     setFloat(0x6740,top);setFloat(0x6744,bottom);setFloat(0x674c,offset);setFloat(0x673c,1);
 }
 void connect(){
-    slots[2]=reinterpret_cast<void*>(+[](void* texture,const char*,int,int,int,int){++static_cast<Object*>(texture)->loads;});
+    slots[2]=reinterpret_cast<void*>(+[](void* texture,const char*,int,int,unsigned,int){++static_cast<Object*>(texture)->loads;return 0;});
     slots[14]=reinterpret_cast<void*>(+[](void* texture,int stage,void* device){
         assert(!stage&&device==site);bound=texture;
     });
@@ -176,7 +176,7 @@ void testDrawing(){
     }
     c->line(c,3,3,3,3,1,~0u);
     assert(!c->button(c,0,0,10,10,nullptr));
-    for(int handle:{-1,0,1,65,INT_MAX,INT_MIN})c->image(c,handle,0,0,5,5,~0u);
+    for(int handle:{-1,0,1,INT_MAX,INT_MIN})c->image(c,handle,0,0,5,5,~0u);
     c->tooltip(c,nullptr);
     TsmCanvas copy=*c;
     copy.fillRect(&copy,0,0,5,5,~0u);
@@ -234,7 +234,6 @@ void testButton(){
     assert(!c->button(c,10,20,100,32,L"Build"));
     assert(draws==1&&records[0].texture==&buttonArt&&records[0].uv[0]==0&&records[0].uv[2]==1);
     assert(records[0].tint[0]==1&&records[0].tint[1]==1&&records[0].tint[2]==1&&close(records[0].tint[3],0xd1/255.f));
-    assert(close(records[0].tint[3],.82f)||std::fabs(records[0].tint[3]-.82f)<.003f);
     assert(label==L"Build"&&labelX==60-960&&labelY==25&&labelColor==0xff990000&&centred==1&&!lefts);
     assert(bound==&white&&restored()&&!takes);
     pointerAt={20,30,0};
@@ -345,9 +344,11 @@ void testTextures(){
         assert(file!=INVALID_HANDLE_VALUE);
         CloseHandle(file);
     };
-    static char names[canvas::textureLimit+2][32];
-    std::wstring files[canvas::textureLimit+2];
-    for(int i=0;i<canvas::textureLimit+2;++i){
+    // The public API specifies 256 textures for all plugins together.
+    constexpr int expectedLimit=256;
+    static char names[expectedLimit+1][32];
+    std::wstring files[expectedLimit+1];
+    for(int i=0;i<=expectedLimit;++i){
         sprintf_s(names[i],"canvas_test/%d.png",i);
         files[i]=beside(L"media_soviet\\canvas_test\\")+std::to_wstring(i)+L".png";
         write(files[i]);
@@ -357,52 +358,58 @@ void testTextures(){
     assert(!registerTexture(names[0])&&!canvas::textureCount);
     static int hooks{};
     canvas::loaderReady=+[](){++hooks;return true;};
-    static char longPath[600];
-    memset(longPath,'a',sizeof longPath-1);
-    memcpy(longPath+590,".png",4);
-    for(const char* bad:{(const char*)nullptr,"",".png","/a.png","\\a.png","C:/a.png","../a.png",
-                         "canvas_test\\0.png","canvas_test/../canvas_test/0.png","canvas_test/0.dds",
-                         (const char*)longPath,"canvas_test/missing.png","canvas_test"})
-        assert(!registerTexture(bad));
+    assert(!registerTexture("canvas_test\\0.png")&&!registerTexture("canvas_test/missing.png"));
     assert(!hooks&&!canvas::textureCount);
     char copy[32];strcpy_s(copy,names[0]);
     assert(registerTexture(copy)==1);
     copy[0]='x';
     assert(registerTexture(names[0])==1&&registerTexture(names[1])==2&&hooks==2);
-    for(int i=2;i<canvas::textureLimit;++i)assert(registerTexture(names[i])==i+1);
-    assert(!registerTexture(names[canvas::textureLimit])&&registerTexture(names[5])==6);
-    canvas::textureCount=3;
     canvas::Canvas tools{};
     auto c=section(tools);
     reset();
     c->image(c,1,0,0,5,5,~0u);
     assert(!draws); // Not loaded yet.
+    static Object made[expectedLimit];
     static int created{},missing{-1};
     auto create=+[](void* manager,const char* path)->void*{
         assert(manager==image&&!strncmp(path,"canvas_test/",12));
         int n=created++;
+        assert(n<expectedLimit);
         if(n==missing)return nullptr;
         made[n]={slots,0};
         return &made[n];
     };
     canvas::loadTextures(image,create);
-    assert(created==3&&made[0].loads==1&&!registerTexture(names[canvas::textureLimit+1])&&registerTexture(names[1])==2);
+    assert(created==2&&made[0].loads==1&&!registerTexture(names[2])&&registerTexture(names[1])==2);
     c->image(c,2,10,10,20,30,0xffffffff);
     assert(draws==1&&records[0].texture==&made[1]&&records[0].uv[0]==0&&records[0].uv[3]==1);
     assert(records[0].geometry.position.x==20&&records[0].geometry.position.y==25&&bound==&white&&restored());
     canvas::loadTextures(image,create);
     reset();
     c->image(c,2,0,0,5,5,~0u);
-    assert(records[0].texture==&made[4]);
-    missing=7;
+    assert(draws==1&&records[0].texture==&made[3]);
+    missing=created+1; // The second image fails on the next reload.
     canvas::loadTextures(image,create);
     reset();
     c->image(c,2,0,0,5,5,~0u);
     assert(!draws);
+
+    // Start a new registration period with the two existing handles.
+    canvas::texturesSealed=false;
+    for(int i=2;i<expectedLimit;++i)assert(registerTexture(names[i])==i+1);
+    assert(!registerTexture(names[expectedLimit])&&registerTexture(names[5])==6);
+    created=0;missing=-1;
+    canvas::loadTextures(image,create);
+    assert(created==expectedLimit&&made[expectedLimit-1].loads==1);
+    reset();
+    c->image(c,expectedLimit,0,0,5,5,~0u);
+    assert(draws==1&&records[0].texture==&made[expectedLimit-1]);
+    c->image(c,expectedLimit+1,0,0,5,5,~0u);
+    assert(draws==1);
     for(auto& file:files)DeleteFileW(file.c_str());
     RemoveDirectoryW(beside(L"media_soviet\\canvas_test").c_str());
     RemoveDirectoryW(beside(L"media_soviet").c_str());
-    puts("PASS texture paths, limit, handles, late registration and reload");
+    puts("PASS texture paths, handle 256, rejection of texture 257, late registration and reload");
 }
 int seen;
 void testFrames(){

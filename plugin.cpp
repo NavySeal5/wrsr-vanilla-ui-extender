@@ -118,6 +118,39 @@ wchar_t* sectionText(void* language,int id){
 }
 using Finish=void(*)(void*);
 Finish previousFinish;
+struct RepublicEvents {
+    struct Listener {char id[64];void (*reset)(void*);void* data;} listeners[32]{};
+    int count{};
+    bool inRepublic{};
+    bool add(const char* id,void (*reset)(void*),void* data){
+        if(!id||!*id||strlen(id)>=64||!reset||count==32||registry.sealed)return false;
+        for(int i=0;i<count;++i)if(!strcmp(listeners[i].id,id))return false;
+        auto& listener=listeners[count++];
+        strcpy_s(listener.id,id);
+        listener.reset=reset;
+        listener.data=data;
+        return true;
+    }
+    void change(bool loading){
+        // The game rebuilds the construction menu on direct loads. The main
+        // menu builder runs every frame, so dispatch only on the first frame.
+        if(!loading&&!inRepublic)return;
+        if(!loading)registry.resetMenu();
+        inRepublic=loading;
+        for(int i=0;i<count;++i){
+            auto& listener=listeners[i];
+            callbacks::invoke(listener.id,listener.reset,[&]{listener.reset(listener.data);});
+        }
+    }
+} republic;
+DestroyItem itemDestructor(){
+    // The game calls this after the append at 0x552D8. It frees the choices vector.
+    auto code=host->exeBase+0x910c0;
+    constexpr char signature[]="\x40\x53\x48\x83\xec\x20\x48\x8b\xd9\x48\x8b\x49\x08\x48\x85\xc9"
+        "\x74\x24\x48\x8b\x53\x18\x41\xb8\x08\x00\x00\x00\x48\x2b\xd1\x48\xc1\xfa\x03"
+        "\xe8\xa8\x09\xf7\xff\x33\xc0\x48\x89\x43\x08\x48\x89\x43\x10\x48\x89\x43\x18\x48\x83\xc4\x20\x5b\xc3";
+    return !memcmp(code,signature,sizeof signature-1)?reinterpret_cast<DestroyItem>(code):nullptr;
+}
 void extend(void* world){
     registry.beginMenu();
     auto base=host->exeBase;
@@ -160,8 +193,11 @@ void extend(void* world){
             }
         }
         if(hidden){
-            int removed=registry.hide(*category,items,titles,ends);
-            if(removed<0)host->log("Vanilla UI Extender invalid layout for %s. No button is hidden.",key);
+            int removed=registry.hide(*category,items,titles,ends,itemDestructor(),[](const char* name,const char* id){
+                host->log("Vanilla UI Extender replacement %s in %s is unavailable or busy. Kept native buttons.",id,name);
+            });
+            if(removed==-2)continue;
+            if(removed<0)host->log("Vanilla UI Extender invalid layout or item destructor for %s. No button is hidden.",key);
             else host->log("Vanilla UI Extender hid %d of %d native buttons in %s",removed,hidden,key);
         }
     }
@@ -187,6 +223,7 @@ void extend(void* world){
     if(total!=registry.count)host->log("Vanilla UI Extender applied %d of %d requests. Check available categories and sections.",total,registry.count);
 }
 void finishMenu(void* world){
+    if(world==host->exeBase+worldRva)republic.change(true);
     extend(world);
     previousFinish(world);
 }
@@ -257,26 +294,54 @@ bool installFinish(){
        memcmp(site+5,"\x48\x8b\x8c\x24\x28\xac\x00\x00",8))return false;
     return routeBuilder(site,finishMenu,previousFinish,"menu completion");
 }
+Finish previousConstruction{};
+bool drawingConstruction{};
+void drawConstruction(void* world){
+    if(world!=host->exeBase+worldRva||drawingConstruction){
+        previousConstruction(world);
+        return;
+    }
+    registry.cancelDraw();
+    const auto serial=registry.menuSerial;
+    drawingConstruction=true;
+    previousConstruction(world);
+    drawingConstruction=false;
+    if(serial!=registry.menuSerial){
+        registry.cancelDraw();
+        return;
+    }
+    // Both native choice loops have returned. No loop can use an old count
+    // with the choices of a group that the callback opens.
+    auto& selected=*reinterpret_cast<Tool**>(host->exeBase+worldRva+0xd4c8);
+    if(registry.finishClick(selected,openItem))host->exeBase[worldRva+0xc9a4]=0;
+}
+bool installConstruction(){
+    // The game calls the construction menu at 0x94020 with the world in RCX.
+    auto site=host->exeBase+0x33a5c2;
+    return !memcmp(site-3,"\x49\x8b\xce",3)&&
+           !memcmp(site+5,"\x41\x80\xbe\xea\x0f\x00\x00\x00",8)&&
+           routeStartupCall<Finish>(site,drawConstruction,previousConstruction,"construction menu draw");
+}
 bool drawItem(void* world,Tool* tool,Tool** hover,float x,float y,float scale,int state,bool inputEnabled,bool detail){
     const bool menu=world==host->exeBase+worldRva;
     auto& selected=*reinterpret_cast<Tool**>(host->exeBase+worldRva+0xd4c8);
     bool inGroup=false;
     const Tool* before=nullptr;
     if(menu){
-        if(auto next=registry.takePending()){
-            host->exeBase[worldRva+0xc9a4]=0; // Close the group. The tool is active.
-            registry.run(*next,selected);
-        }
         inGroup=registry.takeGroupDraw();
         // Only choices of the open group move. A group that opens up starts below this height.
         float edge=0;
         if(inGroup&&readField(reinterpret_cast<uintptr_t>(world)+0xc990,&edge,sizeof edge))
             tool=registry.placedChoice(tool,openGroup(),y<edge);
         before=selected;
+        if(!inGroup){
+            tool=registry.buttonFace(tool,openItem);
+            registry.updateIcon(tool);
+        }
     }
     bool clicked=reinterpret_cast<Draw>(originalDraw)(world,tool,hover,x,y,scale,state,inputEnabled,detail);
     if(!menu)return clicked;
-    return registry.dispatch(tool,selected,clicked,inGroup,before,inGroup?openItem():nullptr);
+    return registry.dispatch(tool,selected,clicked,inGroup,before);
 }
 bool verifiedModules(){
     engine=static_cast<unsigned char*>(host->engineModule);
@@ -285,6 +350,10 @@ bool verifiedModules(){
     return true;
 }
 #include "icons.inl"
+bool finishReady(){
+    static const bool ready=verifiedModules()&&installFinish();
+    return ready;
+}
 bool installText(){
     if(!verifiedModules())return false;
     return hook("?GetString@C3D_LANGUAGE@@QEAAPEA_WH@Z",0x97ff0,0x8b1930,
@@ -304,9 +373,9 @@ bool install(){
        std::memcmp(base+0x9afc4,"\xe8\xd7\x65\x30\x00",5)||
        std::memcmp(base+0xa62a0,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x48\x8b\xd9\x48\x8b\xfa",16)||
        std::memcmp(base+0x3a15a0,drawBytes,sizeof drawBytes)||std::memcmp(base+0x54df0,bindBytes,sizeof bindBytes))return false;
-    return host->installInlineHook(base+0x3a15a0,reinterpret_cast<void*>(drawItem),&originalDraw,
-                drawBytes,sizeof drawBytes,"Vanilla UI Extender menu selection")&&
-           installFinish();
+    return finishReady()&&installConstruction()&&
+           host->installInlineHook(base+0x3a15a0,reinterpret_cast<void*>(drawItem),&originalDraw,
+                drawBytes,sizeof drawBytes,"Vanilla UI Extender menu selection");
 }
 using Press=bool(*)(void*);
 using Text=wchar_t*(*)(void*,int);
@@ -505,6 +574,17 @@ int setChoiceColumns(const char* parent,unsigned columns){
     host->log("Vanilla UI Extender accepted %u choice columns for %s",columns,parent);
     return 1;
 }
+int setActiveIcon(const char* id,const char* path,int (*isActive)(void*)){
+    auto b=registry.activeIconTarget(id);
+    if(!b||!isActive||!icons::validPath(path)||icons::resolve(path,path)!=icons::Ready){
+        host->log("Vanilla UI Extender rejected active icon. Check the button, PNG and registration order.");
+        return 0;
+    }
+    strcpy_s(b->alternateIcon,path);
+    b->isActive=isActive;
+    host->log("Vanilla UI Extender active icon for %s is %s",id,path);
+    return 1;
+}
 int rememberChoice(const char* parent){
     if(!registry.rememberTarget(parent)){
         host->log("Vanilla UI Extender rejected invalid or late request to keep the last choice");return 0;
@@ -522,9 +602,9 @@ int hideNative(const char* category,const char* button){
     if(!registry.addHidden(category,button)){
         host->log("Vanilla UI Extender rejected invalid or late request to hide a button");return 0;
     }
-    if(!menuReady()){
+    if(!menuReady()||!itemDestructor()){
         if(registry.hiddenCount!=before)registry.dropHidden();
-        host->log("Vanilla UI Extender disabled. Check game version and conflicting menu hooks.");
+        host->log("Vanilla UI Extender cannot hide buttons. Check menu hooks and the item destructor.");
         selfProblem(L"Construction menu changes are off. The game version or another mod does not match.");
         return 0;
     }
@@ -539,9 +619,18 @@ int hideNative(const char* category,const char* button){
 #include "problems.inl"
 #include "speed.inl"
 #include "map_layer.inl"
-const TsmVanillaUIExtenderApi api{sizeof(api),registerItem,registerNative,registerCategoryItem,registerSidebarAction,registerChoices,registerPlaceAction,registerBuildingSection,registerBuildingSectionAt,registerPlaceTab,registerMainMenuAction,topbar::registerButtons,topbar::registerPanel,buildingActions::registerAction,sizeof(TsmSpeedButton),
+int registerRepublicReset(const char* id,void (*reset)(void*),void* data){
+    if(!registry.sealed&&mainReady()&&finishReady()&&republic.add(id,reset,data))return 1;
+    host->log("Vanilla UI Extender rejected republic reset. Check registration and menu hooks.");
+    return 0;
+}
+int retiredSatietyPanel(const wchar_t* (*)(double,void*),void*){
+    host->log("Vanilla UI Extender no longer supports the satiety panel.");
+    return 0;
+}
+const TsmVanillaUIExtenderApi api{sizeof(api),registerItem,registerNative,registerCategoryItem,registerSidebarAction,registerChoices,registerPlaceAction,registerBuildingSection,registerBuildingSectionAt,registerPlaceTab,registerMainMenuAction,topbar::registerButtons,retiredSatietyPanel,buildingActions::registerAction,sizeof(TsmSpeedButton),
     canvas::registerTexture,mapLayer::registerLayer,problems::report,icons::useIcon,
-    setChoiceColumns,hideNative,rememberChoice};
+    setChoiceColumns,hideNative,rememberChoice,setActiveIcon,registerRepublicReset};
 }
 extern "C" float sectionVisible(unsigned index){return building::visibleBlock(index);}
 extern "C" void listHeading(unsigned index,void* context,unsigned char* window,float* x,float* y,unsigned char* store){
@@ -556,8 +645,11 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->provide||!h->log||!h->readablePtr||!h->patchIat||!h->findIatSlot||
        !h->engineModule||!h->exeBase||!h->exeModule)return 1;
     host=h;
+    callbacks::log=h->log;
+    callbacks::filter=h->faultFilter;
+    registry.replacementFailed=problems::constructionFailure;
     info->name="Vanilla UI Extender";
-    info->version="1.25.1";
+    info->version="1.26.4";
     return h->provide(TSM_SERVICE_VANILLA_UI_EXTENDER,TSM_VANILLA_UI_EXTENDER_VERSION,&api)?0:1;
 }
 // Problem reports can arrive late. Patch the main menu during startup.

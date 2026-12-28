@@ -298,14 +298,14 @@ int registerTexture(const char* path){
     return ++textureCount;
 }
 // The game can load its interface textures again. Replace each pointer then.
+void clearTextures(){
+    for(int i=0;i<textureCount;++i)textures[i].object=nullptr;
+}
 void loadTextures(void* manager,CreateTexture create){
     texturesSealed=true;
     for(int i=0;i<textureCount;++i){
         auto& t=textures[i];
-        t.object=create(manager,t.path);
-        if(!t.object){host->log("Vanilla UI Extender cannot load %s",t.path);continue;}
-        auto methods=*static_cast<void***>(t.object);
-        reinterpret_cast<LoadTexture>(methods[2])(t.object,t.path,0,0,1,0);
+        t.object=loadTexture(manager,create,t.path);
     }
 }
 }

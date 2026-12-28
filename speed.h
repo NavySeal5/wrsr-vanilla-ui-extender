@@ -38,9 +38,9 @@ struct Row {
 };
 struct Layout {
     float weather=280, weatherTextTerm=240, population=430, step=110, extra=70;
-    float pitch=45, textEnd=80, icon=43, populationEnd=140;
+    float pitch=45;
+    static constexpr float icon=43;
     float extension=0;
-    float panelEnd()const{return population+4*step+extra+textEnd;}
     void moveWeather(unsigned n){
         float shift=n*pitch;
         weather+=shift;
@@ -53,21 +53,9 @@ struct Layout {
         return x>=left&&x<left+pitch&&y>=2&&y<57;
     }
 };
-inline Layout layout(unsigned n,float width,bool panel=false){
+inline Layout layout(unsigned n,float width){
     Layout l;
-    if(panel&&width<2100+90*n){
-        l.pitch=36;
-        l.moveWeather(n);
-        l.population=l.weather+140;
-        l.step=84;
-        l.extra=55;
-        l.textEnd=65;
-        l.icon=34;
-        l.populationEnd=119;
-        l.extension=l.panelEnd()+40-950;
-        return l;
-    }
-    if(!n&&!panel)return l;
+    if(!n)return l;
     if(width<1900+90*n){
         l.pitch=36;
         l.step=100;
@@ -75,7 +63,7 @@ inline Layout layout(unsigned n,float width,bool panel=false){
     }
     l.moveWeather(n);
     l.population+=n*l.pitch;
-    l.extension=panel ? l.panelEnd()+40-950 : (l.pitch==36 ? 20 : n*l.pitch);
+    l.extension=l.pitch==36 ? 20 : n*l.pitch;
     return l;
 }
 }

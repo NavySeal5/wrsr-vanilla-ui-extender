@@ -17,7 +17,9 @@ static_assert(offsetof(TsmVanillaUIExtenderApi,useIcon)==offsetof(TsmVanillaUIEx
 static_assert(offsetof(TsmVanillaUIExtenderApi,setChoiceColumns)==offsetof(TsmVanillaUIExtenderApi,useIcon)+8);
 static_assert(offsetof(TsmVanillaUIExtenderApi,hideNative)==offsetof(TsmVanillaUIExtenderApi,setChoiceColumns)+8);
 static_assert(offsetof(TsmVanillaUIExtenderApi,rememberChoice)==offsetof(TsmVanillaUIExtenderApi,hideNative)+8);
-static_assert(offsetof(TsmVanillaUIExtenderApi,rememberChoice)+8==sizeof(TsmVanillaUIExtenderApi));
+static_assert(offsetof(TsmVanillaUIExtenderApi,setActiveIcon)==offsetof(TsmVanillaUIExtenderApi,rememberChoice)+8);
+static_assert(offsetof(TsmVanillaUIExtenderApi,setActiveIcon)+8==offsetof(TsmVanillaUIExtenderApi,registerRepublicReset));
+static_assert(offsetof(TsmVanillaUIExtenderApi,registerRepublicReset)+8==sizeof(TsmVanillaUIExtenderApi));
 
 namespace {
 std::string logged;

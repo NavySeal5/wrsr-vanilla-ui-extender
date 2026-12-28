@@ -21,6 +21,7 @@ struct Action {
     void* context{};
     decltype(TsmPlaceTab::draw) draw{};
     int mainPosition=VUE_MAIN_END;
+    bool enabled()const{return click||draw;}
 };
 struct Sidebar {
     Action actions[16]{};
@@ -88,7 +89,7 @@ struct Hover {
         auto action=current;
         current=nullptr;
         if(!pressed||!action||blocked)return pressed;
-        if(consume(input))action->click(action->context);
+        if(consume(input))callbacks::click(action->key,action->click,action->context);
         return false;
     }
 };

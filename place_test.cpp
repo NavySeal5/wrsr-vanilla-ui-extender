@@ -10,7 +10,9 @@ int calls,clicks;
 float pointerOffset;
 bool collision(void*,Point3* point,float,float){
     auto g=*reinterpret_cast<PanelState*>(memory+0xa082f8);
-    return Cell{g.position.x,g.position.y,g.w}.contains(point->x-pointerOffset,point->y);
+    auto x=point->x-pointerOffset,y=point->y;
+    *point={}; // The native transform is allowed to change the point.
+    return fabsf(x-g.position.x)<g.w*.5f&&fabsf(y-g.position.y)<g.h*.5f;
 }
 int bodies;
 void tabPrint(void*,void*,float,float,unsigned,const wchar_t*,...){}
@@ -35,17 +37,25 @@ void simulateRow(void* object){
     auto& g=*reinterpret_cast<PanelState*>(memory+0xa082f8);
     auto repl=static_cast<ReplacementPanel*>(object);
     auto child=row.children;
+    int slot=0;
+    auto& place=places[row.target];
     for(int i=0;i<row.base+row.extra;++i){
+        void* expected=nullptr;
+        if(i>=row.base){
+            while(slot<place.entries.count&&(!place.textures[slot]||!place.entries.actions[slot].enabled()))++slot;
+            assert(slot<place.entries.count);
+            expected=place.textures[slot++];
+        }
         if(child){
             assert(child->end-child->begin==(row.base+row.extra)*sizeof(ChildIcon));
-            if(i>=row.base)assert(reinterpret_cast<ChildIcon*>(child->begin)[i].texture==places[row.target].textures[i-row.base]);
+            if(i>=row.base)assert(reinterpret_cast<ChildIcon*>(child->begin)[i].texture==expected);
         }
         if(row.target==VUE_OVERLAYS&&i>=row.base)
-            assert(overlayTable[i]==places[row.target].textures[i-row.base]);
+            assert(overlayTable[i]==expected);
         if(row.target==VUE_REPLACEMENT){
-            int slot=i+(i>=2?1:0); // Type 2 has no texture.
-            assert(slot<=repl->count);
-            if(i>=row.base)assert((slot==repl->count?repl->special:repl->types[slot].texture)==places[row.target].textures[i-row.base]);
+            int type=i+(i>=2?1:0); // Type 2 has no texture.
+            assert(type<=repl->count);
+            if(i>=row.base)assert((type==repl->count?repl->special:repl->types[type].texture)==expected);
         }
         float step=row.target==VUE_OVERLAYS?60.f:(row.target==VUE_REPLACEMENT?72.f:85.f);
         g={step,step,{140+i*step,80,0}};
@@ -59,6 +69,24 @@ void simulateRow(void* object){
     finishRow();
 }
 void simulateOverlay(void* object,bool alternate){assert(!alternate);simulateRow(object);}
+int safeOverlayDraws;
+void rejectedOverlay(void*,bool alternate){
+    assert(!alternate&&activeRow&&!activeRow->extra);
+    ++safeOverlayDraws;
+    auto& geometry=*reinterpret_cast<PanelState*>(memory+0xa082f8);
+    for(int i=0;i<memory[0x4c7b29];++i){
+        // The game reads the texture before it calls the hit test.
+        assert(i<overlayBase+4&&overlayTable[i]);
+        geometry={60,60,{200,80,0}};
+        Point3 point{200,80,0};
+        bool hit=rowCollision(memory+0xa08070,&point,0,0);
+        if(i<overlayBase)assert(hit&&geometry.w==60);
+        else{
+            assert(!hit&&!geometry.w&&!geometry.h);
+            assert(overlayTable[i]&&overlayTable[i]==overlayTable[0]);
+        }
+    }
+}
 void render(void*,float,float,float,float,float,bool){
     ++calls;
 }
@@ -292,7 +320,33 @@ void testBodyRoute(){
     VirtualFree(block,0,MEM_RELEASE);
     puts("PASS native body, custom body, route validation and one-time dispatch");
 }
+void testPlaceRegistration(){
+    TsmSidebarAction a{sizeof(a),"second",L"Second",20,[](void*){},nullptr};
+    Place p{};
+    assert(p.add(VUE_ECONOMY,&a)&&!p.add(VUE_ECONOMY,&a));
+    a.id="first";a.order=10;
+    assert(p.add(VUE_ECONOMY,&a));
+    p.seal();
+    assert(!strcmp(p.entries.actions[0].key,"first")&&!strcmp(p.entries.actions[1].key,"second"));
+    a.id="late";
+    assert(!p.add(VUE_ECONOMY,&a)&&p.entries.count==2);
+
+    // The Settings test checks its separate limit of eight buttons.
+    const char* ids[]={"a","b","c","d","e"};
+    struct Capacity {int target,limit;};
+    constexpr Capacity rows[]={{VUE_MINIMAP,2},{VUE_LINES,3},{VUE_ECONOMY,4}};
+    for(auto [target,limit]:rows){
+        Place row{};
+        for(int i=0;i<=limit;++i){
+            a.id=ids[i];
+            assert(row.add(target,&a)==(i<limit));
+        }
+        assert(row.entries.count==limit);
+    }
+    puts("PASS panel action order, duplicate IDs, late registration and row limits");
+}
 int main(){
+    testPlaceRegistration();
     testBodyRoute();
     int hits=0;
     TsmMainMenuAction entry{sizeof(entry),"b",L"Second",VUE_MAIN_BEFORE_EXIT,1,[](void* p){++*static_cast<int*>(p);},&hits};
@@ -352,6 +406,23 @@ int main(){
     stub.readablePtr=[](const void*,size_t){return 1;};
     stub.allocNear=[](unsigned char*,size_t){return memory+0xaa0000;};
     host=&stub;
+    {
+        static int finishes,resets,faults;
+        previousFinish=[](void*){++finishes;};
+        auto reset=[](void* data){++*static_cast<int*>(data);};
+        assert(republic.add("bad",[](void*){++faults;throw 1;},nullptr));
+        assert(republic.add("demo",reset,&resets)&&!republic.add("demo",reset,&resets));
+        mainFrame(-1);
+        assert(!resets&&!faults);
+        finishMenu(memory+worldRva);
+        finishMenu(memory+worldRva);
+        assert(resets==2&&finishes==2&&faults==1);
+        mainFrame(-1);mainFrame(-1);
+        assert(resets==3);
+        finishMenu(memory+worldRva);
+        assert(resets==4&&finishes==3&&!republic.add("late",reset,&resets));
+        puts("PASS direct republic load, one reset on main menu return, next load and failed listener");
+    }
     void* draw=reinterpret_cast<void*>(render);
     void* mouse=reinterpret_cast<void*>(getPoint);
     void* press=reinterpret_cast<void*>(takePress);
@@ -432,6 +503,8 @@ int main(){
         rowOriginal[i]=reinterpret_cast<void*>(simulateRow);
         if(i==VUE_OVERLAYS){
             rowOriginal[i]=reinterpret_cast<void*>(simulateOverlay);
+            auto originals=reinterpret_cast<void**>(memory+0xa2a8a8);
+            for(int j=0;j<overlayBase;++j)originals[j]=&texture;
             memcpy(memory+0x4c797b,"\x48\x8d\x3d\x26\x2f\x56\x00",7);
             memcpy(memory+0x4c7b27,"\x83\xfb\x0b\x0f\x8c\x65\xfe\xff\xff",9);
             updateOverlayTable();
@@ -488,15 +561,40 @@ int main(){
             if(i==VUE_ECONOMY){
                 auto r=cell(i,0,800,50,55,1,7);
                 pointerOffset=12;
-                cursor={r.x+11,r.y+1,0};
+                cursor={r.x+11-r.size*.5f,r.y+1,0};
                 frame();
                 assert(down&&clicks==1);
-                cursor.x=r.x+12+r.size-1;
+                cursor.x=r.x+12+r.size*.5f-1;
                 frame();
                 assert(!down&&clicks==2);
                 pointerOffset=0;
             }
         }
+    }
+    {
+        auto& p=places[VUE_MINIMAP];
+        p.entries.count=2;
+        p.entries.actions[1]=p.entries.actions[0];
+        p.entries.actions[1].click=[](void*){clicks+=2;};
+        p.textures[1]=&texture;
+        for(float scale:{.75f,1.f,1.5f}){
+            *reinterpret_cast<float*>(memory+0x9dc08c)=scale;
+            auto check=[&](float x,float y,int expected){
+                geometry={100*scale,100*scale,{800*scale,50*scale,0}};
+                cursor={x*scale,y*scale,0};down=true;clicks=0;
+                drawPlace<VUE_MINIMAP>(memory+0xa08070,0,0,1,1,0,true);
+                assert(clicks==expected&&down==!expected);
+            };
+            for(int j=0;j<2;++j){
+                float y=156.f+j*100;
+                for(float dx:{-43.f,43.f})for(float dy:{-43.f,43.f})check(806+dx,y+dy,j+1);
+                for(float d:{-45.f,45.f}){check(806+d,y,0);check(806,y+d,0);}
+            }
+            check(806,206,0);
+        }
+        *reinterpret_cast<float*>(memory+0x9dc08c)=1;
+        geometry=initial;
+        puts("PASS centred minimap corners, edges and gap at three scales with a mutating collision test");
     }
     *reinterpret_cast<void**>(memory+0x9df338)=memory;
     *reinterpret_cast<decltype(&tabPrint)*>(memory+0x8b1920)=tabPrint;
@@ -517,6 +615,7 @@ int main(){
         for(int j=0;j<2;++j){
             p.textures[j]=&texture;
             p.entries.actions[j].draw=tabBody;
+            p.entries.actions[j].click=nullptr; // A registered tab has no separate click callback.
             p.entries.actions[j].context=&bodies;
         }
         if(i==VUE_OVERLAYS)updateOverlayTable();
@@ -533,7 +632,7 @@ int main(){
             case VUE_REPLACEMENT:runRow<VUE_REPLACEMENT>(&panel);break;
             case VUE_OVERLAYS:runRow<VUE_OVERLAYS>(memory);break;
             default:{
-                cursor={index==base?601.f:index==base+1?666.f:250.f,80,0};
+                cursor={index==base?578.f:index==base+1?642.f:250.f,65,0};
                 drawPlace<-1>(memory+0xa08070,0,0,1,1,0,true);
                 TabPass pass(i,routes[i]);
                 geometry={64,64,{240,65,0}};
@@ -555,11 +654,150 @@ int main(){
         world[0xff3]=0;
         frame(0,true);
         assert(!selectedTab&&down&&bodies==4&&nativeHits>=1&&rowsSeen==5);
-        frame(base,true);
+        if(i!=VUE_ECONOMY){
+            p.entries.count=3;
+            auto& last=p.entries.actions[2];
+            last=p.entries.actions[1];
+            strcpy_s(last.key,"third");
+            wcscpy_s(last.title,L"Third");
+            for(int missing:{0,1,-1}){
+                for(int j=0;j<3;++j)p.textures[j]=j==missing?nullptr:&children[j];
+                if(i==VUE_OVERLAYS)updateOverlayTable();
+                int previous=bodies;
+                frame(base+(missing<0?2:1),true);
+                assert(!down&&selectedTab==&last&&bodies==previous+1);
+                assert(!wcscmp(reinterpret_cast<wchar_t*>(world+0xd640),L"Third"));
+                frame(base,true);
+                assert(!down&&selectedTab==p.entries.actions+(missing==0?1:0));
+            }
+        }
+        if(i==VUE_OVERLAYS){
+            assert(overlayExtras==3&&overlayInstalled==3);
+            auto native=reinterpret_cast<void**>(memory+0xa2a8a8);
+            for(int j=0;j<overlayBase;++j)native[j]=&texture;
+            selectedTab=nullptr;
+            for(auto& image:p.textures)image=nullptr;
+            memory[0x4c7b2c]^=1; // An instruction in the test loop changed after the first load.
+            updateOverlayTable();
+            assert(!overlayExtras&&overlayInstalled==3&&memory[0x4c7b29]==14);
+            for(int j=0;j<3;++j)assert(overlayTable[overlayBase+j]==&texture);
+            auto tip=reinterpret_cast<wchar_t*>(world+0xd640);
+            wcscpy_s(tip,0x800,L"Unchanged");
+            rowOriginal[i]=reinterpret_cast<void*>(rejectedOverlay);
+            int previous=bodies;
+            native[0]=nullptr; // The substitute is not available during a reload.
+            frame(base,true);
+            assert(down&&!selectedTab&&bodies==previous&&!activeRow);
+            native[0]=&children[8]; // The game can refresh the native table before the draw.
+            frame(base,true);
+            assert(!safeOverlayDraws); // The loop branch still has an unknown target.
+            assert(down&&!selectedTab&&bodies==previous&&!wcscmp(tip,L"Unchanged"));
+            assert(overlayTable[overlayBase]==native[0]);
+            rowOriginal[i]=reinterpret_cast<void*>(simulateOverlay);
+            memory[0x4c7b2c]^=1;
+            p.textures[2]=&children[6];
+            updateOverlayTable();
+            assert(overlayExtras==1&&overlayInstalled==1&&memory[0x4c7b29]==12);
+            frame(base,true);
+            assert(!down&&selectedTab==p.entries.actions+2&&bodies==previous+1&&!wcscmp(tip,L"Third"));
+            // A second mod changes the live count. Leave its bytes alone.
+            rowOriginal[i]=reinterpret_cast<void*>(rejectedOverlay);
+            auto& limit=memory[0x4c7b29];
+            auto checkLimit=[&](unsigned char value,bool draw){
+                limit=value;
+                int before=safeOverlayDraws;
+                frame(base,true);
+                assert(safeOverlayDraws==before+int(draw)&&down&&!activeRow&&!overlayExtras&&!selectedTab);
+                assert(limit==value&&overlayInstalled==1);
+            };
+            auto checkResume=[&]{
+                // Restore only the game's bytes. No texture update or menu reload.
+                limit=12;
+                wcscpy_s(tip,0x800,L"Unchanged");
+                int before=bodies;
+                rowOriginal[i]=reinterpret_cast<void*>(simulateOverlay);
+                frame(base,true);
+                assert(limit==12&&overlayExtras==1&&overlaySlots.indices[0]==2);
+                assert(overlayTable[overlayBase]==p.textures[2]&&!down&&selectedTab==p.entries.actions+2);
+                assert(bodies==before+1&&!wcscmp(tip,L"Third"));
+                rowOriginal[i]=reinterpret_cast<void*>(rejectedOverlay);
+            };
+            checkLimit(11,true);
+            checkResume();
+            checkLimit(13,true);
+            checkLimit(13,true);
+            p.textures[2]=nullptr;
+            checkLimit(12,true); // The count alone cannot restore a missing texture.
+            p.textures[2]=&children[7];
+            p.entries.actions[2].draw=nullptr;
+            checkLimit(12,true); // A disabled action cannot take a click.
+            p.entries.actions[2].draw=tabBody;
+            checkResume();
+            memory[0x4c797e]^=8;
+            checkLimit(12,false);
+            memory[0x4c797e]^=8;
+            checkResume();
+            puts("PASS overlay clicks and tooltips resume after a temporary count or table change");
+            checkLimit(13,true);
+            updateOverlayTable();
+            checkLimit(13,true);
+            checkLimit(12,true); // A rejected update cancels automatic recovery.
+            native[0]=nullptr;
+            checkLimit(13,false);
+            native[0]=&children[8];
+            checkLimit(15,true); // No reload between changes.
+            checkLimit(11,true);
+            checkLimit(16,false);
+            checkLimit(10,false);
+            memory[0x4c7b27]^=1;
+            checkLimit(12,false);
+            memory[0x4c7b27]^=1;
+            memory[0x4c797e]^=8;
+            checkLimit(12,false);
+            memory[0x4c797e]^=8;
+            rowOriginal[i]=reinterpret_cast<void*>(simulateOverlay);
+            updateOverlayTable();
+            assert(overlayExtras==1&&overlayTable[overlayBase]==p.textures[2]);
+            frame(base,true);
+            assert(!down&&selectedTab==p.entries.actions+2);
+            puts("PASS live overlay counts, safe fallback, unknown bounds, table changes and recovery");
+            p.textures[0]=&children[0];p.textures[1]=&children[1];
+            updateOverlayTable();
+            puts("PASS rejected overlay refresh, inert native fallback, recovery, tooltip and tab identity");
+        }
+        if(i==VUE_ECONOMY){
+            p.entries.count=3;
+            p.entries.actions[2]=p.entries.actions[1];
+            strcpy_s(p.entries.actions[2].key,"third");
+            wcscpy_s(p.entries.actions[2].title,L"Third");
+            p.textures[2]=&texture;
+        }
+        auto& broken=p.entries.actions[1];
+        broken.draw=[](const TsmPlaceFrame*,void*){throw 1;};
+        frame(base+1,true);
+        assert(!down&&!broken.enabled()&&!selectedTab);
+        down=true;
+        assert(!handlePlace(broken)&&down);
+        for(int pass=0;pass<2;++pass){
+            if(pass){
+                // Simulate fresh texture addresses on a later UI load.
+                for(int j=0;j<3;++j)p.textures[j]=i==VUE_ECONOMY?static_cast<void*>(&texture):&children[5+j];
+                if(i==VUE_OVERLAYS)updateOverlayTable();
+            }
+            int previous=bodies;
+            frame(base+1,true);
+            assert(!down&&selectedTab==p.entries.actions+2&&bodies==previous+1);
+            assert(!wcscmp(reinterpret_cast<wchar_t*>(world+0xd640),L"Third"));
+            frame(base,true);
+            assert(!down&&selectedTab==p.entries.actions&&bodies==previous+2);
+            if(i==VUE_OVERLAYS)assert(overlayExtras==2&&overlayInstalled==2);
+        }
         tab.title=i==VUE_LINES?8000:8080;
         drawPlace<-1>(memory+0xa08070,0,0,1,1,0,true);
         assert(!selectedTab);
     }
+    puts("PASS failed tabs leave no dead slot, swallow no further presses and preserve adjacent tabs on five panels");
+    puts("PASS missing first and middle textures, action, tooltip, tab and reload on all four native rows");
     puts("PASS persistent rows, direct game and custom tab switches, blocked clicks and panel change");
     puts("PASS native icon rows, selection isolation, retired locations, blocked input, single click and list restore");
     testSettings();
