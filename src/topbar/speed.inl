@@ -223,7 +223,7 @@ int registerButtons(const TsmSpeedButton* items,unsigned count){
     }
     if(hasIcon&&!ensureIcons())host->log("Vanilla UI Extender uses speed text because icon loading is unavailable");
     row=candidate;
-    host->log("Vanilla UI Extender registered %u speed buttons",count);
+    if(verboseLogging)host->log("Vanilla UI Extender registered %u speed buttons",count);
     return 1;
 }
 }

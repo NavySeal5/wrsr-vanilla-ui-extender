@@ -26,9 +26,12 @@ for all tests. Keep both build manifests with the results.
 
 ### Launcher settings
 
-Record the initial plugin switches, UI scale, display mode and frame limit.
+Record the initial plugin switches, log setting, UI scale, display mode and frame limit.
 Restore them when the tests are complete.
 
+- For starts A, B and C, set `VerboseLogging=1` under `[Logging]` in
+  `VanillaUIExtender.ini` beside the active DLL. Check for
+  `Vanilla UI Extender VerboseLogging=1` in the loader log after each start.
 - Enable **Vanilla UI Extender** and **Vanilla UI Extender Demo**.
 - Disable **MoveNode** for starts A and B. Enable it for C.
 - Enable **Vehicle Production Manager** for A9 if installed. If it is absent,
@@ -328,6 +331,10 @@ Include the other plugin versions, DLC and window mode in the notes.
 Use an isolated installation for each test. Keep the development folders intact.
 
 - [ ] Run the extender alone. Check native menus and the absence of demo controls.
+- [ ] Enable the demo, set `VerboseLogging=0` and restart. Load a republic.
+      Check for the setting and hook chains in the log. Check that the extender
+      omits successful icon paths, registrations and menu counts. Run A1 and
+      check that the log still contains the problem report.
 - [ ] Use a local test mod that replaces a native button. Omit a choice icon
       from its test folder. Check the log for the missing file. The native
       button must remain available. Restore the icon and restart the game.

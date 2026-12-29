@@ -40,11 +40,12 @@ test is still pending.
 
 1. Close the game. Choose one installation method.
    - For **Steam Workshop**, use a loader that reads Workshop plugins.
-     Subscribe to the extender and the mods that use it. Steam installs
+     Subscribe to [Vanilla UI Extender](https://steamcommunity.com/sharedfiles/filedetails/?id=3865934143)
+     and the mods that use it. Steam installs
      and updates the files. No manual DLL copy is necessary.
-   - For a **manual installation**, copy `VanillaUIExtender.dll` to
-     `tesmioloader/plugins/` in the game folder. To update, close the game
-     and replace the DLL.
+   - For a **manual installation**, copy `VanillaUIExtender.dll` and
+     [VanillaUIExtender.ini](VanillaUIExtender.ini) to `tesmioloader/plugins/`
+     in the game folder. To update, close the game and replace only the DLL.
 2. Enable the extender and the dependent mods in the launcher.
 3. Restart the game. Check `tesmioloader/tesmioloader.log` for
    `plugin Vanilla UI Extender 1.26.5 from <path>`.
@@ -57,7 +58,18 @@ loader log. The extender checks the game and engine files. A game update
 or another UI mod can disable a control.
 
 To remove the extender, disable dependent mods first. Close the game.
-Unsubscribe or remove the manual DLL. Restart the game.
+Unsubscribe or remove the manual DLL and its INI file. Restart the game.
+
+### Logging
+
+The extender always logs the setting, warnings, errors, problem reports
+and hook chains. To include icon paths, successful registrations and menu
+changes, set `VerboseLogging=1` under `[Logging]` in `VanillaUIExtender.ini`
+beside the active DLL. Restart the game. The default is `0`. A missing
+file, a missing key or an invalid value also gives `0`.
+
+Keep a copy of your changes. A Workshop update can replace the INI file.
+The optional demo writes its own test messages.
 
 ## Upgrade from BuildMenu
 
@@ -146,7 +158,7 @@ For a local test, close the game after both builds. Run
 DLLs in `tesmioloader/plugins/`. The loader does not load DLLs from
 `workshop_wip`. Use `-Check` to verify the files without changing them.
 
-To prepare only the extender, use `.\scripts\stage.ps1` (local ID `9100000040`).
+To prepare only the extender, use `.\scripts\stage.ps1` (Workshop ID `3865934143`).
 For the demo, use `.\scripts\stage.ps1 -Demo` (`9100000042`). Both scripts
 accept `-Game`. The staging script also accepts `-Id` and `-Check`.
 It checks the SHA-256 manifest and keeps the existing Workshop metadata.

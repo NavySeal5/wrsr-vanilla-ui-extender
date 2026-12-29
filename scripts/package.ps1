@@ -26,6 +26,7 @@ function Get-ExtenderPackage([switch]$Demo) {
     $name = if ($Demo) { 'VanillaUIExtenderDemo' } else { 'VanillaUIExtender' }
     $files = [ordered]@{}
     $files["$name.dll"] = "plugins\$name.dll"
+    if (!$Demo) { $files["$name.ini"] = "plugins\$name.ini" }
     $files['LICENSE'] = 'LICENSE'
     $files['INSTALL.txt'] = 'INSTALL.txt'
     $files["$name-$version-source.zip"] = 'source.zip'
@@ -67,7 +68,7 @@ function Start-ExtenderBuild([switch]$Demo) {
 function New-ExtenderSources($Package,[string]$Sdk) {
     # Keep the project layout in source.zip. Use explicit paths to exclude local files.
     $sources = @(
-        'LICENSE','README.md','include/vanilla_ui_extender_api.h','include/buildmenu_api.h',
+        'LICENSE','README.md','VanillaUIExtender.ini','include/vanilla_ui_extender_api.h','include/buildmenu_api.h',
         'docs/INSTALL.txt','docs/releases/RELEASE-NOTES.md',
         'docs/testing/IN-GAME-CHECKLIST.md','docs/testing/DEMO.md',
         'docs/api/README.md','docs/api/BUILDING-LAYOUT.md','docs/api/CATEGORIES.md',
@@ -90,7 +91,7 @@ function New-ExtenderSources($Package,[string]$Sdk) {
         'tests/map_test.cpp','tests/place_test.cpp','tests/problem_test.cpp','tests/recovery_test.cpp',
         'tests/section_heading_test.asm','tests/section_test.cpp','tests/speed_test.cpp','tests/stage_test.ps1'
     )
-    foreach ($file in 'LICENSE','docs/INSTALL.txt') {
+    foreach ($file in 'LICENSE','docs/INSTALL.txt','VanillaUIExtender.ini') {
         Copy-Item -LiteralPath (Join-Path $extenderRoot $file) -Destination $extenderBuild -Force
     }
     Add-Type -AssemblyName System.IO.Compression.FileSystem

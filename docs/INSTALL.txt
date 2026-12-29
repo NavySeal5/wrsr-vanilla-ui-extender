@@ -12,7 +12,8 @@ No DLL copy is necessary with Workshop support. The demo is optional.
 
 Manual installation
 -------------------
-Close the game. Put VanillaUIExtender.dll in tesmioloader\plugins.
+Close the game. Put VanillaUIExtender.dll and VanillaUIExtender.ini in
+tesmioloader\plugins.
 Enable Vanilla UI Extender in the launcher. Restart the game.
 For the demo, use the separate demo item. It also supplies the icons.
 
@@ -21,11 +22,19 @@ copy, move the manual DLL out of tesmioloader\plugins with the game closed.
 Move the old BuildMenu.dll and BuildMenuDemo.dll out of that folder too.
 Check the version and the path after "from" in tesmioloader\tesmioloader.log.
 
+Logging
+-------
+The extender always logs its setting, warnings, errors, problem reports and
+hook chains. To include icon paths, successful registrations and menu changes,
+set VerboseLogging=1 under [Logging] in VanillaUIExtender.ini beside the
+active DLL. Restart the game. The default is 0. Keep a copy of your changes.
+A Workshop update can replace this file.
+
 Update and removal
 ------------------
-Close the game. Let Steam update a subscription or replace the manual DLL.
+Close the game. Let Steam update a subscription or replace only the manual DLL.
 To remove the mod, disable dependent plugins first. Then unsubscribe or
-remove the manual DLL. Restart the game. The extender has no save files.
+remove the manual DLL and its INI file. Restart the game. The extender has no save files.
 
 If a control is missing, check Mod problems in the main menu and the loader
 log. A game update or a second UI mod can disable an interface function.

@@ -109,5 +109,6 @@ the mod callback because the game selection code requires a valid filter.
 The local tests use simulated tab records and mouse input. Check in a
 disposable republic with both small and large interface scales. Check the
 tooltips, Settings, Population statistics and Economy and trade. Check with
-a game tool active and after a reload. Look for "Vanilla UI Extender sidebar inserted"
+a game tool active and after a reload. Set [VerboseLogging=1](../../README.md#logging)
+before the test. Look for "Vanilla UI Extender sidebar inserted"
 and "Vanilla UI Extender Demo clicked" in tesmioloader.log.

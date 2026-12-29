@@ -6,6 +6,7 @@ $suite = Join-Path $build ('stage-test-' + [guid]::NewGuid().ToString('N'))
 $game = Join-Path $suite 'game'
 $wip = Join-Path $game 'media_soviet\workshop_wip'
 $stage = Join-Path $suite 'scripts\stage.ps1'
+$extenderId = '3865934143'
 $sample = Join-Path $wip '9100000042'
 function Assert-StageRejected([scriptblock]$Operation,[string]$Expected) {
     try { & $Operation | Out-Null }
@@ -39,6 +40,9 @@ try {
         & $stage -Game $game -Demo:$demo | Out-Null
         & $stage -Game $game -Demo:$demo -Check | Out-Null
     }
+    $settings = 'plugins\VanillaUIExtender.ini'
+    if (!(Test-Path -LiteralPath "$wip\$extenderId\$settings" -PathType Leaf) -or
+        (Test-Path -LiteralPath "$sample\$settings")) { throw 'Only the extender item must include its settings.' }
     if (@(Get-ChildItem -LiteralPath $sample -Recurse -Filter '*.png').Count -ne 28) { throw 'Wrong icon count' }
     Add-Content -LiteralPath "$sample\workshopconfig.ini" -Value 'Custom metadata'
     $preview = Join-Path $sample 'previewimage.png'
@@ -46,7 +50,7 @@ try {
     $before = Get-TestItemFiles $sample
     & $stage -Game $game -Demo | Out-Null
     if ((Get-TestItemFiles $sample) -cne $before) { throw 'The preview or configuration changed.' }
-    'PASS separate Workshop items, exact icon list, hash verification and metadata preservation'
+    'PASS separate Workshop items, extender settings, exact icon list, hash verification and metadata preservation'
 
     $demoBuild = "$suite\build\VanillaUIExtenderDemo.dll"
     $demoFile = "$sample\plugins\VanillaUIExtenderDemo.dll"
@@ -58,7 +62,7 @@ try {
     Assert-StageRejected { & $stage -Game $game -Demo } 'differ from the tested build'
     Complete-ExtenderBuild $spec | Out-Null
     Assert-StageRejected { & $stage -Game $game -Demo -Check } 'differs from the tested build'
-    Assert-StageRejected { & $stage -Game $game -Demo -Id 9100000040 } 'Invalid item number'
+    Assert-StageRejected { & $stage -Game $game -Demo -Id $extenderId } 'Invalid item number'
     Assert-StageRejected { & $stage -Game $game -Id '..\other' } 'Invalid item number'
     & $stage -Game $game -Id 77 | Out-Null
     Assert-StageRejected { & $stage -Game $game -Id 77 -Demo } 'Unexpected item file'

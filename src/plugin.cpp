@@ -35,6 +35,18 @@ Registry registry;
 Sidebar sidebar;
 thread_local Hover sidebarHover;
 const TsmHost* host;
+bool verboseLogging{};
+void readLogSetting(){
+    // TsmPluginInit checks the host table through provide, which follows configString.
+    // Read the full value so that an invalid value such as "1x" cannot enable the log.
+    char value[64]="0";
+    if(host->configString)
+        host->configString("plugins\\VanillaUIExtender.ini","Logging","VerboseLogging",value,sizeof value,"0");
+    verboseLogging=!strcmp(value,"1");
+    if(!verboseLogging&&strcmp(value,"0"))
+        host->log("Vanilla UI Extender invalid VerboseLogging=\"%s\". Using VerboseLogging=0.",value);
+    else host->log("Vanilla UI Extender VerboseLogging=%d",int(verboseLogging));
+}
 inline unsigned char* engine;
 // A part of the extender cannot start. Defined in problems.inl.
 void selfProblem(const wchar_t* reason,const void* site=nullptr);
@@ -192,7 +204,8 @@ void extend(void* world){
                                      reinterpret_cast<Bind>(base+0x54df0),reinterpret_cast<PushInt>(base+0x20d70));
             if(added<0)host->log("Vanilla UI Extender invalid layout for %s. Skipped.",key);
             else {
-                host->log("Vanilla UI Extender %s inserted %d of %d buttons",key,added,expected);
+                if(verboseLogging||added!=expected)
+                    host->log("Vanilla UI Extender %s inserted %d of %d buttons",key,added,expected);
                 total+=added;
             }
         }
@@ -202,7 +215,8 @@ void extend(void* world){
             });
             if(removed==-2)continue;
             if(removed<0)host->log("Vanilla UI Extender invalid layout or item destructor for %s. No button is hidden.",key);
-            else host->log("Vanilla UI Extender hid %d of %d native buttons in %s",removed,hidden,key);
+            else if(verboseLogging||removed!=hidden)
+                host->log("Vanilla UI Extender hid %d of %d native buttons in %s",removed,hidden,key);
         }
     }
     if(registry.customCount){
@@ -221,7 +235,7 @@ void extend(void* world){
         if(added<0)host->log("Vanilla UI Extender skipped new categories. Check the last editor slot and capacity.");
         else {
             total+=added;
-            host->log("Vanilla UI Extender inserted %d buttons in new categories",added);
+            if(verboseLogging)host->log("Vanilla UI Extender inserted %d buttons in new categories",added);
         }
     }
     if(total!=registry.count)host->log("Vanilla UI Extender applied %d of %d requests. Check available categories and sections.",total,registry.count);
@@ -458,7 +472,12 @@ void buildTabs(void* world){
     if(added==-2){
         host->log("Vanilla UI Extender skipped sidebar. A panel is open and the list has no room.");return;
     }
-    host->log("Vanilla UI Extender sidebar inserted %d of %d actions",added,sidebar.enabledCount());
+    if(added<0){
+        host->log("Vanilla UI Extender skipped sidebar. The list is invalid or full.");return;
+    }
+    const int expected=sidebar.enabledCount();
+    if(verboseLogging||added!=expected)
+        host->log("Vanilla UI Extender sidebar inserted %d of %d actions",added,expected);
 }
 bool installSidebar(){
     if(!ensureText()||!host->installInlineHook)return false;
@@ -492,7 +511,7 @@ int registerSidebarAction(const TsmSidebarAction* action){
     if(!iconReady(action->id,L"maintab")){
         --sidebar.count;return 0;
     }
-    host->log("Vanilla UI Extender accepted sidebar action %s",action->id);
+    if(verboseLogging)host->log("Vanilla UI Extender accepted sidebar action %s",action->id);
     return 1;
 }
 bool categoryReady(const char* key){
@@ -531,7 +550,7 @@ int registerButton(const TsmVanillaUIExtenderItem* item,int title,int position,c
         if(!ready)selfProblem(L"Construction menu buttons are off. The game version or another mod does not match.");
         return 0;
     }
-    host->log("Vanilla UI Extender accepted %s in %s",item->id,item->category);
+    if(verboseLogging)host->log("Vanilla UI Extender accepted %s in %s",item->id,item->category);
     return 1;
 }
 int registerItem(const TsmVanillaUIExtenderItem* item){return registerButton(item,0,-1);}
@@ -562,7 +581,7 @@ int registerChoices(const char* parent,const TsmVanillaUIExtenderChoice* options
         registry.detach(parent);
         return 0;
     }
-    host->log("Vanilla UI Extender accepted %u choices for %s",count,parent);
+    if(verboseLogging)host->log("Vanilla UI Extender accepted %u choices for %s",count,parent);
     return 1;
 }
 // Columns and the last used choice need the same hook. Install it once.
@@ -580,7 +599,7 @@ int setChoiceColumns(const char* parent,unsigned columns){
         return 0;
     }
     registry.setColumns(parent,columns);
-    host->log("Vanilla UI Extender accepted %u choice columns for %s",columns,parent);
+    if(verboseLogging)host->log("Vanilla UI Extender accepted %u choice columns for %s",columns,parent);
     return 1;
 }
 int setActiveIcon(const char* id,const char* path,int (*isActive)(void*)){
@@ -591,7 +610,7 @@ int setActiveIcon(const char* id,const char* path,int (*isActive)(void*)){
     }
     strcpy_s(b->alternateIcon,path);
     b->isActive=isActive;
-    host->log("Vanilla UI Extender active icon for %s is %s",id,path);
+    if(verboseLogging)host->log("Vanilla UI Extender active icon for %s is %s",id,path);
     return 1;
 }
 int rememberChoice(const char* parent){
@@ -603,7 +622,7 @@ int rememberChoice(const char* parent){
         return 0;
     }
     registry.setRemember(parent);
-    host->log("Vanilla UI Extender keeps the last choice on %s",parent);
+    if(verboseLogging)host->log("Vanilla UI Extender keeps the last choice on %s",parent);
     return 1;
 }
 int hideNative(const char* category,const char* button){
@@ -617,7 +636,8 @@ int hideNative(const char* category,const char* button){
         selfProblem(L"Construction menu changes are off. The game version or another mod does not match.");
         return 0;
     }
-    host->log("Vanilla UI Extender accepted to hide %s in %s",button,category);
+    if(verboseLogging&&registry.hiddenCount!=before)
+        host->log("Vanilla UI Extender accepted to hide %s in %s",button,category);
     return 1;
 }
 #include "panels/place_hooks.inl"
@@ -661,6 +681,7 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->provide||!h->log||!h->readablePtr||!h->patchIat||!h->findIatSlot||
        !h->engineModule||!h->exeBase||!h->exeModule)return 1;
     host=h;
+    readLogSetting();
     callbacks::log=h->log;
     callbacks::filter=h->faultFilter;
     registry.replacementFailed=problems::constructionFailure;

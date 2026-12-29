@@ -101,6 +101,6 @@ int registerMainMenuAction(const TsmMainMenuAction* action){
         host->log("Vanilla UI Extender main menu disabled. Check game version and builder call.");
         return 0;
     }
-    host->log("Vanilla UI Extender accepted main menu entry %s",action->id);
+    if(verboseLogging)host->log("Vanilla UI Extender accepted main menu entry %s",action->id);
     return 1;
 }

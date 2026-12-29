@@ -104,10 +104,17 @@ void registration(){
     assert(add(good)&&mapLayer::patched==1&&memcmp(site,before.data(),5));
     strcpy_s(id,"changed");
     assert(!strcmp(mapLayer::layers[0].id,"b"));
+    const int beforeDuplicate=logs;
     assert(!add(layer("b",VUE_MAP_BELOW_UI,5,mark,'x')));
+    assert(logs==beforeDuplicate+1);
     longId.pop_back();
     assert(add(layer(longId.c_str(),VUE_MAP_ABOVE_UI,9,mark,'z')));
+    assert(logs==beforeDuplicate+1);
+    verboseLogging=true;
     assert(add(layer("a",VUE_MAP_ABOVE_UI,0,mark,'a')));
+    verboseLogging=false;
+    assert(logs==beforeDuplicate+2);
+    puts("PASS map registration logs rejections by default and successes only on request");
     assert(add(layer("late_order",VUE_MAP_BELOW_UI,7,mark,'2')));
     assert(add(layer("early_order",VUE_MAP_BELOW_UI,-7,mark,'1')));
     assert(frame()==0x123456789abcdefLL&&trace=="12|abzf"&&previousCalls==1&&passes==2&&flushes==1);

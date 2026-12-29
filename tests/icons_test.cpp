@@ -129,6 +129,46 @@ void testOrder(){
     CHECK(!said("two mods")); // The same item, for example of its author.
     puts("PASS numeric item order and duplicate warnings");
 }
+void testLogging(TsmHost& stub){
+    stub.apiVersion=4;stub.structSize=sizeof stub;
+    stub.exeModule=stub.engineModule=stub.exeBase;
+    stub.findIatSlot=[](void*,const char*,const char*)->void**{return nullptr;};
+    stub.patchIat=[](void*,const char*,const char*,void*,void**,const char*){return 0;};
+    stub.provide=[](const char*,unsigned,const void*){return 1;};
+    static int reads;
+    stub.configString=[](const char* file,const char* section,const char* key,char* out,int size,const char* fallback){
+        ++reads;
+        CHECK(!strcmp(file,"plugins\\VanillaUIExtender.ini")&&!strcmp(section,"Logging"));
+        CHECK(!strcmp(key,"VerboseLogging")&&!strcmp(fallback,"0"));
+        auto path=std::string(".\\tesmioloader\\")+file;
+        return int(GetPrivateProfileStringA(section,key,fallback,out,size,path.c_str()));
+    };
+    auto start=[&](const char* ini,bool verbose,bool invalid=false){
+        reset();
+        if(ini)write(game+L"\\tesmioloader\\plugins\\VanillaUIExtender.ini",ini);
+        reads=0;
+        TsmPluginInfo info{};
+        CHECK(!TsmPluginInit(&stub,&info));
+        CHECK(said(verbose?"VerboseLogging=1":"VerboseLogging=0")&&said("invalid VerboseLogging")==invalid);
+        logged.clear();
+        CHECK(icons::resolve("editor/b.png","editor/b.png")==icons::Ready);
+        CHECK(icons::resolve("editor/reuse.png","editor/c.png")==icons::Ready);
+        CHECK(said("icon editor/b.png is ")==verbose);
+        CHECK(said("icon editor/reuse.png is the game file editor/c.png")==verbose);
+        CHECK(verbose||logged.empty());
+        CHECK(icons::resolve("editor/missing.png","editor/missing.png")==icons::Missing);
+        CHECK(said("missing icon editor/missing.png")&&reads==int(stub.configString!=nullptr));
+    };
+    start(nullptr,false);
+    start("[Logging]\r\nVerboseLogging=1\r\n",true);
+    start("[Logging]\r\nOther=1\r\n",false);
+    start("[Logging]\r\nVerboseLogging=0\r\n",false);
+    start("[Logging]\r\nVerboseLogging=2\r\n",false,true);
+    start("[Logging]\r\nVerboseLogging=1x\r\n",false,true);
+    stub.configString=nullptr;
+    start("[Logging]\r\nVerboseLogging=1\r\n",false);
+    puts("PASS VerboseLogging startup, missing and invalid settings, icon paths and warnings");
+}
 bool loadFault(){
     __try {load("editor/a.png");}
     __except(EXCEPTION_EXECUTE_HANDLER){return true;}
@@ -459,6 +499,7 @@ int main(){
     CHECK(page);
 
     testOrder();
+    testLogging(stub);
     testRedirect();
     testChain();
     testPathFormat();

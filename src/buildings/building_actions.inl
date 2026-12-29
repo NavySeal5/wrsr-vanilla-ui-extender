@@ -146,7 +146,7 @@ int registerAction(const TsmBuildingAction* p){
         count=before;
         return 0;
     }
-    host->log("Vanilla UI Extender registered building action %s",p->id);
+    if(verboseLogging)host->log("Vanilla UI Extender registered building action %s",p->id);
     return 1;
 }
 }

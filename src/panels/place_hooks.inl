@@ -70,7 +70,6 @@ void* loadPlaceIcons(void* manager,const char* path){
     for(auto& button:topbar::row.buttons){
         if(!button.icon[0])continue;
         button.texture=loadTexture(manager,create,button.icon);
-        if(button.texture)host->log("Vanilla UI Extender loaded speed icon %s",button.icon);
     }
     buildingActions::loadIcons(manager,create);
     canvas::loadTextures(manager,create);
@@ -300,7 +299,8 @@ int registerPlace(int target,const TsmSidebarAction* action,decltype(Action::dra
     if(!ok)selfProblem(L"Some extra panel buttons and tabs are off. The game version or another mod does not match.");
     else ok=iconReady(action->id,L"maintab");
     if(!ok)--place.entries.count;
-    host->log("Vanilla UI Extender %s action %s at %d",ok?"accepted":"rejected",action->id,target);
+    if(!ok||verboseLogging)
+        host->log("Vanilla UI Extender %s action %s at %d",ok?"accepted":"rejected",action->id,target);
     return int(ok);
 }
 

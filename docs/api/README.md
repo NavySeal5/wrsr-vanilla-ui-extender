@@ -249,7 +249,8 @@ the first position, 1 after the first original button, or -1 for the end.
 The service sorts requests for the same position by itemOrder, then by item ID.
 It ignores section, sectionTitle and sectionOrder for native insertions.
 An absent or empty section or a position beyond its end skips that insertion.
-The loader log shows the number of applied requests. Custom sections follow
+The extender logs incomplete requests. Set [VerboseLogging=1](../../README.md#logging)
+to include the counts for successful menu changes. Custom sections follow
 the original sections. See [the demo](../testing/DEMO.md) for a working consumer.
 
 ### Hide a native button

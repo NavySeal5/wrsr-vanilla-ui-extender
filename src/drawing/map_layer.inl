@@ -263,7 +263,7 @@ int registerLayer(const TsmMapLayer* p){
         host->log("Vanilla UI Extender skipped map layer %s",p->id);
         return 0;
     }
-    host->log("Vanilla UI Extender accepted map layer %s",p->id);
+    if(verboseLogging)host->log("Vanilla UI Extender accepted map layer %s",p->id);
     return 1;
 }
 }

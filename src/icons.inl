@@ -338,8 +338,8 @@ Result resolve(const char* name,const char* path,bool recheck=false){
         narrow(found.file,ansi);
         wcscpy_s(e.wide,found.file.c_str());
         strcpy_s(e.file,ansi.c_str());
-        host->log("Vanilla UI Extender icon %s is %s",name,printable(found.file).c_str());
-    }else host->log("Vanilla UI Extender icon %s is the game file %s",name,path);
+        if(verboseLogging)host->log("Vanilla UI Extender icon %s is %s",name,printable(found.file).c_str());
+    }else if(verboseLogging)host->log("Vanilla UI Extender icon %s is the game file %s",name,path);
     count.store(n+1,std::memory_order_release);
     return Ready;
 }

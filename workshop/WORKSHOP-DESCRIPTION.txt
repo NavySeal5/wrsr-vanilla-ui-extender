@@ -66,7 +66,7 @@ If a control is missing or does not respond, check the [b]Mod problems[/b] dialo
 [*]Enable the required plugins in the TesmioLoader launcher and start the game.
 [/list]
 
-The demo is optional. No manual DLL copy is necessary.
+No manual DLL copy is necessary.
 
 [b]Requirements[/b]
 [list]
@@ -74,11 +74,6 @@ The demo is optional. No manual DLL copy is necessary.
 [*]TesmioLoader with API version 4. The development installation uses 0.4.6.
 [/list]
 
-If you installed a DLL manually, the loader uses that copy first. Close the game.
-Move the manual DLL and any old BuildMenu DLLs out of tesmioloader/plugins.
-Restart the game. Check the version and path in tesmioloader.log.
-
-Steam updates the subscribed files. For manual updates, close the game and replace the DLL.
 To remove the extender, disable dependent mods first. Then unsubscribe or remove the manual DLL.
 
 [b]Important:[/b] Keep Vanilla UI Extender enabled while you use mods that require it. If you disable it, those mods can lose their buttons, panels or other interface functions.
@@ -87,5 +82,8 @@ To remove the extender, disable dependent mods first. Then unsubscribe or remove
 
 Vanilla UI Extender provides a shared API for TesmioLoader DLL plugins. It handles integration with the game interface, control placement, icon loading, drawing and mouse input.
 
-Open source.zip in the item folder for the API header, example plugin and build instructions.
-The extender and the demo use the GNU General Public License, version 3 only. See LICENSE.
+[h2]Source code and license[/h2]
+
+The [url=https://github.com/NavySeal5/wrsr-vanilla-ui-extender]GitHub repository[/url] contains the source code, API headers and build instructions. You can also find these files in [b]source.zip[/b] in the Workshop item folder.
+
+The extender and its API headers use the [url=https://github.com/NavySeal5/wrsr-vanilla-ui-extender/blob/main/LICENSE]GNU General Public License, version 3 only[/url] (GPL-3.0-only). The [b]LICENSE[/b] file in the Workshop item folder contains the full text.

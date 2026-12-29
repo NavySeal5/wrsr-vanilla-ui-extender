@@ -8,9 +8,11 @@ param(
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot\package.ps1"
 $package = Get-ExtenderPackage -Demo:$Demo
-if (!$PSBoundParameters.ContainsKey('Id')) { $Id = if ($Demo) { '9100000042' } else { '9100000040' } }
-if ($Id -cnotmatch '\A[1-9][0-9]{0,19}\z' -or ($Demo -and $Id -eq '9100000040') -or
-    (!$Demo -and $Id -eq '9100000042')) { throw "Invalid item number for $($package.Name)" }
+$extenderId = '3865934143'
+$demoId = '9100000042'
+if (!$PSBoundParameters.ContainsKey('Id')) { $Id = if ($Demo) { $demoId } else { $extenderId } }
+if ($Id -cnotmatch '\A[1-9][0-9]{0,19}\z' -or ($Demo -and $Id -eq $extenderId) -or
+    (!$Demo -and $Id -eq $demoId)) { throw "Invalid item number for $($package.Name)" }
 
 $root = Get-Item -LiteralPath (Join-Path $Game 'media_soviet\workshop_wip')
 if (!$root.PSIsContainer -or ($root.Attributes -band [IO.FileAttributes]::ReparsePoint)) {

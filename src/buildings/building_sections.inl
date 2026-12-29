@@ -213,7 +213,7 @@ int registerBuildingSectionAt(const TsmBuildingSection* p,int placement,const ch
         return 0;
     }
     if(placement!=VUE_BOTTOM)building::installRoutes(placement,building::canonical(anchor));
-    host->log("Vanilla UI Extender registered building section %s",p->id);
+    if(verboseLogging)host->log("Vanilla UI Extender registered building section %s",p->id);
     return 1;
 }
 

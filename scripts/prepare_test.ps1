@@ -36,4 +36,8 @@ foreach ($package in $core,$demo) {
     if ((Get-FileHash -LiteralPath $dest).Hash -ne $expected) { throw "Different DLL in $dest" }
     "Verified $file $($package.Version) $expected"
 }
+$settings = Join-Path $plugins 'VanillaUIExtender.ini'
+if (!$Check -and !(Test-Path -LiteralPath $settings)) {
+    [IO.File]::Copy("$extenderBuild\VanillaUIExtender.ini",$settings,$false)
+}
 'Check the two plugin switches in the launcher. The installer keeps your loader settings.'
