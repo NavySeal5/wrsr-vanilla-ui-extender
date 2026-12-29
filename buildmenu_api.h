@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 // Source compatibility for consumers of the original version 1 service.
 #include "vanilla_ui_extender_api.h"

@@ -137,7 +137,7 @@ struct Job {
 void paint(void* data){
     auto& job=*static_cast<Job*>(data);
     drawing=GetCurrentThreadId();
-    for(int i=0;i<job.count;++i)guarded(*job.shown[i],&job.frame);
+    for(int i=0;i<job.count&&!canvas::active.failed;++i)guarded(*job.shown[i],&job.frame);
     drawing=0;
 }
 void flushText(){

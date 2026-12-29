@@ -1,8 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include <windows.h>
 #include <cstddef>
 #include <cstring>
 #include <cwchar>
 #include "tesmio_api.h"
+#include "version.h"
 #include "vanilla_ui_extender_api.h"
 #include "demo_load.h"
 
@@ -299,7 +301,7 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
        !h->log||!h->consume)return 1;
     host=h;
     info->name="Vanilla UI Extender Demo";
-    info->version="1.26.4";
+    info->version=VUE_VERSION;
     return 0;
 }
 extern "C" __declspec(dllexport) int TsmPluginStart(){
@@ -371,10 +373,18 @@ extern "C" __declspec(dllexport) int TsmPluginStart(){
     static Example settings{"vue_demo_s",nullptr,L"Settings",0,10,nullptr,
                             L"S   Settings\n\nThis button runs a mod action."};
     const TsmSidebarAction other{sizeof(other),settings.id,settings.title,settings.order,clicked,&settings};
-    if(!api->registerPlaceAction(VUE_SETTINGS,&other))
+    const bool settingsAdded=api->registerPlaceAction(VUE_SETTINGS,&other)!=0;
+    if(!settingsAdded)
         host->log("Vanilla UI Extender Demo needs version 1.25 for the Settings button.");
     // Since 1.21. B shows an icon of the game. The demo needs no copy of that file.
     if(api->structSize>=offsetof(TsmVanillaUIExtenderApi,useIcon)+sizeof(api->useIcon)&&api->useIcon){
+        // Two neighbours let the player check both sides of the common edge.
+        static Example help{"vue_demo_help",nullptr,L"Help",0,11,nullptr,
+                            L"H   Help\n\nMove the pointer between S and H. Each click must match the tooltip."};
+        const TsmSidebarAction second{sizeof(second),help.id,help.title,help.order,clicked,&help};
+        if(settingsAdded&&(!api->useIcon(help.id,"editor/maintab_vue_demo_h.png")||
+                           !api->registerPlaceAction(VUE_SETTINGS,&second)))
+            host->log("Vanilla UI Extender Demo rejected the Help button in Settings.");
         if(!api->useIcon("vue_demo_b","editor/maintab_lines.png"))
             host->log("Vanilla UI Extender Demo cannot use the game icon");
     }else host->log("Vanilla UI Extender Demo needs version 1.21 for game icons.");
@@ -382,20 +392,23 @@ extern "C" __declspec(dllexport) int TsmPluginStart(){
         TsmSidebarAction action{sizeof(action),e.id,e.title,e.order,clicked,&e};
         if(!api->registerSidebarAction(&action))host->log("Vanilla UI Extender Demo rejected sidebar action %s",e.id);
     }
+    bool group10=false,group6=false;
     for(auto& e:examples){
         TsmVanillaUIExtenderItem item{sizeof(item),e.id,e.category,e.section,e.title,e.icon,e.group,e.order,clicked,&e};
         int accepted=!strcmp(e.category,"vue_demo")?api->registerCategoryItem(&item,L"Vanilla UI Extender Demo"):
                      e.nativeTitle?api->registerNative(&item,e.nativeTitle,e.position):api->registerItem(&item);
         if(!accepted)host->log("Vanilla UI Extender Demo rejected item %s",e.id);
+        else if(!strcmp(e.id,"vue_demo_10"))group10=true;
+        else if(!strcmp(e.id,"vue_demo_6"))group6=true;
     }
     TsmVanillaUIExtenderChoice choices[5]{};
     for(int i=0;i<5;++i){
         auto& e=variants[i];
         choices[i]={e.id,e.icon,clicked,&e};
     }
-    if(!api->registerChoices("vue_demo_10",choices,3))
+    if(group10&&!api->registerChoices("vue_demo_10",choices,3))
         host->log("Vanilla UI Extender Demo button 10 remains a direct action");
-    if(!api->registerChoices("vue_demo_6",choices+3,2))
+    if(group6&&!api->registerChoices("vue_demo_6",choices+3,2))
         host->log("Vanilla UI Extender Demo button 6 remains a direct action");
     return 0;
 }

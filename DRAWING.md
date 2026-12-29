@@ -67,6 +67,8 @@ if (VUE_HAS(api, TsmVanillaUIExtenderApi, registerMapLayer)) api->registerMapLay
 - The canvas uses screen coordinates. Its input functions return 0 and its tooltip does nothing.
 - Text from a layer below the interface can appear above the interface.
 - If a layer fails, the extender disables only that layer. If the drawing pass fails, it stops all layers.
+- After an image or button draw fails, the extender restores the white texture for lines.
+  If the restore fails, the extender stops the pass.
 
 The extender patches the call at `0x4A8FC7` when the first layer registers. It chains to the
 current target if that target is the game function, a loaded module or a relay to one of these.

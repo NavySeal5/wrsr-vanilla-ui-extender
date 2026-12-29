@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #define TSM_SERVICE_VANILLA_UI_EXTENDER "Tesmio.BuildMenu"
 #define TSM_VANILLA_UI_EXTENDER_VERSION 1u
@@ -219,8 +220,8 @@ typedef struct TsmVanillaUIExtenderApi {
     // this id uses the PNG at path, not editor/maintab_<id>.png or editor/bottomtab_<id>.png.
     // path is relative to media_soviet, for example "editor/speed_fast.png" (an icon of the game).
     // Call it in TsmPluginStart before the registration of the id. A second call replaces the file.
-    // Returns 1 if the file was found. Returns 0 for an invalid id or path, a missing file or
-    // a late call. You can use it to check that an icon exists.
+    // Returns 1 if the choice was recorded. Returns 0 for an invalid id or path, a missing
+    // file, a full table (256 shared IDs) or a late call.
     int (*useIcon)(const char* id,const char* path);
     // Since 1.23. Set the number of columns (2..12) of the choices of one button. The number
     // of choices must be a multiple of it, with at most 12 rows. Call it after registerChoices,
@@ -229,6 +230,7 @@ typedef struct TsmVanillaUIExtenderApi {
     int (*setChoiceColumns)(const char* parentId,unsigned columns);
     // Since 1.23. Remove one native button, with its choices, from a native category when the
     // game builds the menu. The button name has 1..63 characters. Maximum 32 requests.
+    // Register the replacements first. Missing replacement icons keep the native buttons.
     int (*hideNative)(const char* category,const char* button);
     // Since 1.24. The button shows the choice that the player used last, as native groups do.
     // A click on the button then uses this choice again. A second click while its tool is

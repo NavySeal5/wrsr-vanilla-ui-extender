@@ -7,6 +7,7 @@
 #include <vector>
 #include <cmath>
 #include "tesmio_api.h"
+#include "version.h"
 #include "places.h"
 #include "demo_load.h"
 
@@ -98,7 +99,9 @@ static const void* consume(const char* name,unsigned version){
     };
     api.registerMainMenuAction=[](const TsmMainMenuAction* a){menuEntry=*a;return 1;};
     api.useIcon=[](const char* id,const char* path){
-        assert(!strcmp(id,"vue_demo_b")&&!strcmp(path,"editor/maintab_lines.png")&&!sidebar.count);
+        assert(!sidebar.count);
+        if(!strcmp(id,"vue_demo_help"))assert(!strcmp(path,"editor/maintab_vue_demo_h.png"));
+        else assert(!strcmp(id,"vue_demo_b")&&!strcmp(path,"editor/maintab_lines.png"));
         ++iconCount;
         return 1;
     };
@@ -413,9 +416,9 @@ static void startDemo(TsmPluginStartFn start,bool oldApi,const TsmVanillaUIExten
     for(const char* missing:{"1.16 for drawing tools","1.26.1 and republic resets","1.21 for game icons",
                              "1.25 for the Settings button"})
         assert((logged.find(missing)!=std::string::npos)==legacy);
-    assert(textureCount==(legacy?0:1)&&layerCount==(legacy?0:3)&&iconCount==(legacy?0:1));
+    assert(textureCount==(legacy?0:1)&&layerCount==(legacy?0:3)&&iconCount==(legacy?0:2));
     assert(registered==(legacy?2:7)&&actions==(legacy?0:1));
-    assert(sidebar.count==2&&places[VUE_SETTINGS].entries.count==(legacy?0:1));
+    assert(sidebar.count==2&&places[VUE_SETTINGS].entries.count==(legacy?0:2));
     assert(bool(resetMap)==!legacy);
 }
 static void testLegacy(){
@@ -485,6 +488,11 @@ static void testPlaces(){
     assert(settings.click&&settings.context&&!settings.draw&&!strcmp(settings.key,"vue_demo_s"));
     assert(!wcscmp(settings.title,L"Settings"));
     checkIcon("editor/maintab_vue_demo_s.png");
+    const auto& help=places[VUE_SETTINGS].entries.actions[1];
+    assert(help.click&&help.context!=settings.context&&!strcmp(help.key,"vue_demo_help"));
+    assert(!wcscmp(help.title,L"Help")&&help.order==settings.order+1);
+    checkIcon("editor/maintab_vue_demo_h.png");
+    puts("PASS adjacent Settings actions have distinct titles, icons and contexts");
     for(int i=0;i<2;++i){
         const auto& action=sidebar.actions[i];
         assert(action.click&&action.context&&action.order==(2-i)*10);
@@ -565,13 +573,24 @@ int main(){
     TsmHost h{};
     h.structSize=sizeof(h);h.apiVersion=4;h.log=logLine;h.consume=consume;
     TsmPluginInfo info{};
-    assert(!init(&h,&info)&&!strcmp(info.name,"Vanilla UI Extender Demo"));
+    assert(!init(&h,&info)&&!strcmp(info.name,"Vanilla UI Extender Demo")&&!strcmp(info.version,VUE_VERSION));
     assert(!start()&&registry.count==0&&sidebar.count==0);
     available=true;
     TsmVanillaUIExtenderItem dam{sizeof(dam),"dynamic_rivers_dam","water","dynamic_rivers.dams",
         L"Dams","gui/dynamic_rivers_dam.png",100,10,[](void*){},nullptr};
     startDemo(start,true);
     testLegacy();
+    for(auto key:{"vue_demo_10","vue_demo_6"}){
+        auto other=dam;
+        other.id=key;
+        startDemo(start,false,&other);
+        assert(logged.find(std::string("rejected item ")+key)!=std::string::npos);
+        assert(!registry.buttons[0].choiceCount&&registry.buttons[0].click==other.onClick);
+        assert(registry.used==(!strcmp(key,"vue_demo_10")?2:3));
+        startDemo(start,false);
+        assert(!registry.add(&other)&&registry.used==5);
+    }
+    puts("PASS duplicate parent IDs keep the first mod's button and choices in either order");
 
     startDemo(start,false,&dam);
     const auto order=menuOrder();

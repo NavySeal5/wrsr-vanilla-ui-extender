@@ -90,7 +90,8 @@ void rejectedOverlay(void*,bool alternate){
 void render(void*,float,float,float,float,float,bool){
     ++calls;
 }
-bool takePress(void*){bool result=down;down=false;return result;}
+int pressRequests;
+bool takePress(void*){++pressRequests;bool result=down;down=false;return result;}
 Point3* getPoint(void*,Point3* out){*out=cursor;return out;}
 void setIcon(void*,int,void*){}
 void connect(Chain& chain,void*& slot){
@@ -230,7 +231,7 @@ void testSettings(){
 
     // Click and tooltip. The hit area is around the centre.
     reset();
-    cursor={310-45,464-45,0};
+    cursor={310-38,464-45,0};
     down=true;pressed=0;
     frame();
     assert(!down&&pressed==1&&settingsHits==1&&alphas[0]==1&&alphas[1]==.82f);
@@ -242,7 +243,29 @@ void testSettings(){
     cursor={225,464,0};down=true;pressed=0;frame(); // A native icon.
     assert(down&&!pressed);
     cursor={310+47,464,0};frame(); // Outside the first icon, inside the second.
-    assert(pressed==0||pressed==2);
+    assert(!down&&pressed==2);
+    wcscpy_s(place.entries.actions[1].title,L"Second");
+    for(float s:{.8f,1.f,1.5f}){
+        reset();scale=s;height=2160;content=800+730*s;
+        auto tip=reinterpret_cast<wchar_t*>(world+0xd640);
+        for(int step=0;step<=14;++step){
+            // Both native hit tests can succeed. Only the nearer control may act.
+            float x=349+.5f*step;
+            cursor={x*s,100+364*s,0};
+            int expected=x<=352.5f?1:2;
+            int before=pressRequests;
+            pressed=0;down=true;frame();
+            assert(!down&&pressed==expected&&pressRequests==before+1);
+            assert(!wcscmp(tip,expected==1?L"Other":L"Second"));
+            assert(alphas[expected-1]==1&&alphas[2-expected]==.82f);
+        }
+        wcscpy_s(tip,0x800,L"Native");
+        cursor={268*s,100+364*s,0};pressed=0;down=true;frame();
+        assert(down&&!pressed&&!wcscmp(tip,L"Native")&&alphas[0]==.82f);
+        cursor={140*s,800+66*s,0};frame();
+        assert(!down&&pressed==4);
+    }
+    puts("PASS Settings overlap has one tooltip, highlight and action at three scales and preserves the native edge");
     // Blocked input.
     for(int blocked=0;blocked<2;++blocked){
         reset();
@@ -397,6 +420,18 @@ int main(){
     }
     entry.id="late";
     assert(!addMainAction(&entry));
+    auto failedRow=mainLayout.targets[nativeCount+1].action;
+    assert(failedRow&&!strcmp(failedRow->key,"a"));
+    failedRow->click=[](void*){throw 1;};
+    mainFrame(nativeCount+1);
+    assert(selected==-1&&!failedRow->enabled());
+    mainFrame(-1);
+    assert(list.count==nativeCount+4&&!wcscmp(list.rows[nativeCount+1].title,L"Second"));
+    assert(!wcscmp(list.rows[nativeCount+2].title,L"Exit"));
+    int savedHits=hits;
+    mainFrame(nativeCount+1);assert(selected==-1&&hits==savedHits+1);
+    mainFrame(nativeCount+2);assert(selected==nativeCount-1);
+    puts("PASS a failed main menu action disappears and the adjacent action and Quit keep their targets");
     memset(memory,0,0x5100);
     puts("PASS main menu placement, sorting, optional row, capacity and Exit click isolation");
 
@@ -414,10 +449,25 @@ int main(){
         assert(republic.add("demo",reset,&resets)&&!republic.add("demo",reset,&resets));
         mainFrame(-1);
         assert(!resets&&!faults);
+        Action action{};
+        auto select=[](Action& a){
+            selectedTab=&a;selectedPlace=VUE_VEHICLES;sidebarHover.current=&a;
+            building::count=1;
+            building::sections[0].states[31]={1,2,1000,7};
+            building::serial=7;
+        };
+        auto cleared=[](){
+            assert(!selectedTab&&selectedPlace==-1&&!sidebarHover.current);
+            assert(!building::sections[0].states[31].expansion&&building::serial==7);
+        };
         finishMenu(memory+worldRva);
+        select(action);
         finishMenu(memory+worldRva);
+        cleared();select(action);
         assert(resets==2&&finishes==2&&faults==1);
         mainFrame(-1);mainFrame(-1);
+        cleared();building::count=0;
+        puts("PASS a republic change clears tab, hover and building state without an icon reload");
         assert(resets==3);
         finishMenu(memory+worldRva);
         assert(resets==4&&finishes==3&&!republic.add("late",reset,&resets));

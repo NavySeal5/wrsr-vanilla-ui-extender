@@ -301,6 +301,25 @@ void sidebarTests(){
     assert(!h.press(true,false,&down,consume)&&b==0);
     down=true;h.current=s.find(sidebarBase+1);
     assert(!h.press(true,false,&down,consume)&&b==1&&a==1);
+    auto broken=s.find(sidebarBase);
+    broken->click=[](void*){throw 1;};
+    down=true;h.current=broken;
+    assert(!h.press(true,false,&down,consume)&&!down&&!broken->enabled());
+    assert(wcsstr(broken->title,L"Disabled")&&s.enabledCount()==1);
+    down=true;h.current=broken;
+    assert(!h.press(true,false,&down,consume)&&!down); // No click on the map behind it.
+    Tab row[2]{};
+    strcpy_s(row[0].key,"system");row[0].title=0x44c;
+    auto base=reinterpret_cast<uintptr_t>(row);
+    List rebuilt{base,base+sizeof(Tab),base+sizeof row};
+    assert(s.append(rebuilt,[](List* list,Tab* tab){
+        *reinterpret_cast<Tab*>(list->end)=*tab;
+        list->end+=sizeof(Tab);
+    },true)==1);
+    assert(row[1].title==sidebarBase+1&&!strcmp(row[1].key,"demo_b"));
+    down=true;h.current=s.find(row[1].title);
+    assert(!h.press(true,false,&down,consume)&&!down&&b==2);
+    puts("PASS failed sidebar action has a reason and is absent on rebuild with a fixed list");
     puts("PASS sidebar registration, native entries, relocation, rebuild, fixed list, click consumption and blocked input");
 }
 void choiceTests(){
@@ -468,7 +487,7 @@ void rememberTests(){
     auto press=[&r](Tool* tool,bool inGroup,Item* open){
         static Item* current;
         current=open;
-        const Tool* before=active;
+        Tool* before=active;
         active=tool;
         assert(!r.dispatch(tool,active,true,inGroup,before));
         if(inGroup)r.finishClick(active,[](){return current;});

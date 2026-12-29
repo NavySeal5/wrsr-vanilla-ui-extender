@@ -20,6 +20,8 @@ void drawBar(void* panel,float u0,float v0,float u1,float v1,float depth,bool re
     auto b=host->exeBase;
     draws=0;
     row.sealed=true;
+    // Keep indexes stable during the draw that calls the plugin.
+    row.removeFailed();
     scale=building::read<float>(b+0x9dc08c);
     midpoint=building::read<int>(b+0x9e0374)*.5f;
     // The alternate HUD draws a fourth native button in this space.
@@ -97,7 +99,7 @@ void drawSpeed(void* panel,float a,float b,float c,float d,float e,bool f){
     speed::Button* selected=nullptr;
     for(unsigned i=0;i<row.count;++i){
         auto& item=row.buttons[i];
-        if(callbacks::active(item.id,item.active,item.data)){selected=&item;break;}
+        if(item.click&&callbacks::active(item.id,item.active,item.data)){selected=&item;break;}
     }
     if(panel&&selected&&(!strcmp(selected->id,"custom_time.first")||!strcmp(selected->id,"custom_time.second"))){
         // The native fast button still owns its click and collision state.
@@ -115,6 +117,7 @@ void drawSpeed(void* panel,float a,float b,float c,float d,float e,bool f){
     }else original(panel,a,b,c,d,e,f);
     for(unsigned i=0;i<row.count;++i){
         auto& button=row.buttons[i];
+        if(!button.click)continue;
         bool hover=enabled&&positions->hit(i,(point[0]-midpoint)/scale,point[1]/scale);
         if(hover){
             auto down=reinterpret_cast<Press>(press.get());

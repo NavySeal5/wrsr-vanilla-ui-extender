@@ -6,6 +6,8 @@ $ErrorActionPreference='Stop'
 Import-Module "$VS\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
 Enter-VsDevShell -VsInstallPath $VS -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
 New-Item -ItemType Directory -Force "$PSScriptRoot\build" | Out-Null
+. "$PSScriptRoot\package.ps1"
+$package = Start-ExtenderBuild -Demo
 Push-Location "$PSScriptRoot\build"
 try {
     $flags='/nologo','/MT','/O2','/std:c++20','/EHsc','/permissive-','/DWIN32_LEAN_AND_MEAN','/DNOMINMAX',"/I$Sdk",'/W4','/WX'
@@ -16,4 +18,6 @@ try {
     if($LASTEXITCODE){throw 'Demo test build failed'}
     & .\demo_test.exe
     if($LASTEXITCODE){throw 'Demo test failed'}
+    New-ExtenderSources $package $Sdk
+    Complete-ExtenderBuild $package
 } finally {Pop-Location}

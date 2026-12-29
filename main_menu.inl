@@ -23,9 +23,10 @@ struct MainLayout {
     void arrange(MainList& list){
         mainActions.sortAndSeal();
         owner=nullptr;
-        if(!mainActions.count)return; // The hook is also there for problem reports only.
+        const int extra=mainActions.enabledCount();
+        if(!extra)return; // The hook is also there for problem reports only.
         int n=list.count;
-        if(n<=0||n>30-mainActions.count){
+        if(n<=0||n>30-extra){
             static bool warned=false;
             if(!warned){
                 host->log("Vanilla UI Extender invalid or full main menu. Skipped extra entries.");
@@ -34,12 +35,13 @@ struct MainLayout {
             return;
         }
         owner=&list;
-        count=n+mainActions.count;
+        count=n+extra;
         // Fill backwards so each native row is read before it is overwritten.
         int out=count;
         for(int gap=n;gap>=0;--gap){
             for(int i=mainActions.count-1;i>=0;--i){
                 auto& a=mainActions.actions[i];
+                if(!a.enabled())continue;
                 int pos=a.mainPosition;
                 if(pos==VUE_MAIN_BEFORE_EXIT)pos=n-1;
                 else if(pos==VUE_MAIN_END||pos>n)pos=n;
@@ -65,6 +67,7 @@ void buildMain(void* object){
                                      *reinterpret_cast<int*>(b+0x506c));
     previousMain(object);
     mainLayout.arrange(list);
+    // A dialog can build the next frame before the callback returns.
     if(action)callbacks::click(action->key,action->click,action->context);
     problems::frame();
 }

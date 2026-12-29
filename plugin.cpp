@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #include <windows.h>
 #include <bcrypt.h>
 #include <cstdio>
@@ -9,6 +10,7 @@
 #include <tuple>
 #include <vector>
 #include "tesmio_api.h"
+#include "version.h"
 #include "places.h"
 #include "speed.h"
 struct ListSite {
@@ -118,6 +120,7 @@ wchar_t* sectionText(void* language,int id){
 }
 using Finish=void(*)(void*);
 Finish previousFinish;
+void clearRepublicUi();
 struct RepublicEvents {
     struct Listener {char id[64];void (*reset)(void*);void* data;} listeners[32]{};
     int count{};
@@ -135,6 +138,7 @@ struct RepublicEvents {
         // The game rebuilds the construction menu on direct loads. The main
         // menu builder runs every frame, so dispatch only on the first frame.
         if(!loading&&!inRepublic)return;
+        clearRepublicUi();
         if(!loading)registry.resetMenu();
         inRepublic=loading;
         for(int i=0;i<count;++i){
@@ -326,7 +330,7 @@ bool drawItem(void* world,Tool* tool,Tool** hover,float x,float y,float scale,in
     const bool menu=world==host->exeBase+worldRva;
     auto& selected=*reinterpret_cast<Tool**>(host->exeBase+worldRva+0xd4c8);
     bool inGroup=false;
-    const Tool* before=nullptr;
+    Tool* before=nullptr;
     if(menu){
         inGroup=registry.takeGroupDraw();
         // Only choices of the open group move. A group that opens up starts below this height.
@@ -454,7 +458,7 @@ void buildTabs(void* world){
     if(added==-2){
         host->log("Vanilla UI Extender skipped sidebar. A panel is open and the list has no room.");return;
     }
-    host->log("Vanilla UI Extender sidebar inserted %d of %d actions",added,sidebar.count);
+    host->log("Vanilla UI Extender sidebar inserted %d of %d actions",added,sidebar.enabledCount());
 }
 bool installSidebar(){
     if(!ensureText()||!host->installInlineHook)return false;
@@ -478,15 +482,15 @@ int registerSidebarAction(const TsmSidebarAction* action){
     if(!sidebar.add(action)){
         host->log("Vanilla UI Extender rejected invalid, duplicate or late sidebar action");return 0;
     }
-    if(!iconReady(action->id,L"maintab")){
-        --sidebar.count;return 0;
-    }
     static const bool ready=installSidebar();
     if(!ready){
         --sidebar.count;
         host->log("Vanilla UI Extender sidebar unavailable. Check game bindings and other hooks.");
         selfProblem(L"Buttons in the left sidebar are off. The game version or another mod does not match.");
         return 0;
+    }
+    if(!iconReady(action->id,L"maintab")){
+        --sidebar.count;return 0;
     }
     host->log("Vanilla UI Extender accepted sidebar action %s",action->id);
     return 1;
@@ -516,8 +520,11 @@ int registerButton(const TsmVanillaUIExtenderItem* item,int title,int position,c
         return 0;
     }
     const bool ready=menuReady();
-    if(!ready||(categoryTitle&&!categoryReady(item->category))||
-       icons::resolve(item->icon,item->icon)==icons::Unavailable){ // A missing file is only logged.
+    // A missing PNG permits a direct click, but blocks removal of native tools.
+    if(!ready||!icons::validPath(item->icon)||
+       icons::resolve(item->icon,item->icon)==icons::Unavailable||
+       (categoryTitle&&!categoryReady(item->category))){
+        if(!icons::validPath(item->icon))host->log("Vanilla UI Extender invalid icon for %s",item->id);
         registry.customCount=before;
         --registry.count;
         if(!ready)host->log("Vanilla UI Extender disabled. Check game version and conflicting menu hooks.");
@@ -549,7 +556,9 @@ int registerChoices(const char* parent,const TsmVanillaUIExtenderChoice* options
     if(!registry.attach(parent,options,count,reinterpret_cast<PushChoice>(base+0x20c00))){
         host->log("Vanilla UI Extender rejected invalid, duplicate or late choices");return 0;
     }
-    for(unsigned i=0;i<count;++i)if(icons::resolve(options[i].icon,options[i].icon)==icons::Unavailable){
+    for(unsigned i=0;i<count;++i)if(!icons::validPath(options[i].icon)||
+       icons::resolve(options[i].icon,options[i].icon)==icons::Unavailable){
+        host->log("Vanilla UI Extender rejected choice icon for %s",options[i].id);
         registry.detach(parent);
         return 0;
     }
@@ -619,6 +628,13 @@ int hideNative(const char* category,const char* button){
 #include "problems.inl"
 #include "speed.inl"
 #include "map_layer.inl"
+void clearRepublicUi(){
+    selectedTab=nullptr;
+    selectedPlace=-1;
+    sidebarHover.current=nullptr;
+    for(int i=0;i<building::count;++i)
+        for(auto& state:building::sections[i].states)state={};
+}
 int registerRepublicReset(const char* id,void (*reset)(void*),void* data){
     if(!registry.sealed&&mainReady()&&finishReady()&&republic.add(id,reset,data))return 1;
     host->log("Vanilla UI Extender rejected republic reset. Check registration and menu hooks.");
@@ -648,8 +664,9 @@ extern "C" __declspec(dllexport) int TsmPluginInit(const TsmHost* h,TsmPluginInf
     callbacks::log=h->log;
     callbacks::filter=h->faultFilter;
     registry.replacementFailed=problems::constructionFailure;
+    registry.replacementIcon=icons::replacementReady;
     info->name="Vanilla UI Extender";
-    info->version="1.26.4";
+    info->version=VUE_VERSION;
     return h->provide(TSM_SERVICE_VANILLA_UI_EXTENDER,TSM_VANILLA_UI_EXTENDER_VERSION,&api)?0:1;
 }
 // Problem reports can arrive late. Patch the main menu during startup.

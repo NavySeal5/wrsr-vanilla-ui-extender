@@ -23,6 +23,7 @@ struct Active {
     float zoom,zoomX,zoomY;
     DrawPanel draw;
     Rotation rotation;
+    bool failed{};
 } active{};
 
 bool resolveDrawing(){
@@ -87,7 +88,7 @@ void segment(DrawPanel draw,Rotation rotation,float x1,float y1,float x2,float y
     quad(draw,(x1+x2)/2,(y1+y2)/2,thickness,length+thickness,direction[1],color,.5f,.5f,.5f,.5f);
 }
 void rawLine(float x1,float y1,float x2,float y2,float thickness,unsigned color){
-    if(active.on)segment(active.draw,active.rotation,x1,y1,x2,y2,thickness,color);
+    if(active.on&&!active.failed)segment(active.draw,active.rotation,x1,y1,x2,y2,thickness,color);
 }
 void prepare(Byte* panel){
     memset(panel+centreOffset,0,12);
@@ -120,6 +121,7 @@ bool pass(float screenHeight,void(*body)(void*),void* data){
         memcpy(&active.zoomY,panel+zoomCentreOffset+4,4);
         memcpy(&active.zoom,panel+zoomOffset,4);
         body(data);
+        if(active.failed)good=false;
     }__except(EXCEPTION_EXECUTE_HANDLER){good=false;}
     active={};
     if(began){
@@ -146,7 +148,7 @@ const Canvas* own(const TsmCanvas* c){
 }
 // Run one operation and then restore the panel state of the game.
 template<class Body> bool operate(const Canvas& tools,Body body){
-    if(tools.kind==Map&&!active.on)return false;
+    if(tools.kind==Map&&(!active.on||active.failed))return false;
     auto draw=reinterpret_cast<DrawPanel>(import(drawImport));
     if(!draw)return false;
     auto panel=host->exeBase+panelRva;
@@ -167,7 +169,13 @@ template<class Body> bool operate(const Canvas& tools,Body body){
     }
     if(saved){
         __try{memcpy(panel+stateOffset,state,sizeof state);}
-        __except(EXCEPTION_EXECUTE_HANDLER){good=false;}
+        __except(EXCEPTION_EXECUTE_HANDLER){good=false;active.failed=active.on;}
+    }
+    if(!good&&active.on){
+        // The device texture is outside the saved panel. Bulk lines expect
+        // the white texture even after a fault between bindTexture and bindWhite.
+        __try{bindWhite();}
+        __except(EXCEPTION_EXECUTE_HANDLER){active.failed=true;}
     }
     return good;
 }

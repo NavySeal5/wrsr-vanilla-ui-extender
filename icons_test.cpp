@@ -176,11 +176,15 @@ void testRedirect(){
     native();
     icons::previous=[](void*,const char*,int,int,unsigned,int)->int{throw 7;};
     try {load("editor/a.png");CHECK(false);}catch(int code){CHECK(code==7);}
+    CHECK(!icons::replacementReady("editor/a.png"));
     native();
     icons::previous=[](void*,const char*,int,int,unsigned,int){
         RaiseException(0xe0012345,0,0,nullptr);return 1;
     };
     CHECK(loadFault());
+    CHECK(!icons::replacementReady("editor/a.png"));
+    result=0;icons::previous=fakeLoad;
+    CHECK(!load("editor/a.png")&&icons::replacementReady("editor/a.png"));
     native();
     puts("PASS prefix and next native request after success, error, C++ and Windows exceptions");
     CHECK(icons::fromFolder(L"C:\\a\\b\\",L"c:\\A\\x\\y.png")==L"../x/y.png");
@@ -263,6 +267,70 @@ void testChoices(){
     CHECK(!r.used&&!r.buttons[0].choiceCount&&r.attach("one",options,2,push));
     CHECK(sizeof api==api.structSize&&api.useIcon==useIcon);
     puts("PASS icon path limit, removed choices and the new API entry");
+}
+void testFailedIds(){
+    reset();
+    write(gameFile(L"working.png"));
+    CHECK(api.useIcon("keep","editor/working.png"));
+    CHECK(DeleteFileW(gameFile(L"working.png").c_str()));
+    CHECK(!iconReady("keep",L"maintab"));
+    for(int i=0;i<icons::idLimit;++i){
+        char id[64];sprintf_s(id,"missing_%d",i);
+        CHECK(!iconReady(id,L"maintab"));
+    }
+    CHECK(icons::idCount==1&&!icons::count);
+    write(gameFile(L"working.png"));
+    CHECK(iconReady("keep",L"maintab")&&api.useIcon("another_mod","editor/working.png"));
+    for(int i=2;i<icons::idLimit;++i){
+        char id[64];sprintf_s(id,"valid_%d",i);
+        CHECK(api.useIcon(id,"editor/working.png"));
+    }
+    logged.clear();
+    CHECK(!api.useIcon("full","editor/working.png")&&said("icon ID table is full"));
+    CHECK(iconReady("another_mod",L"maintab")&&icons::idCount==icons::idLimit);
+    puts("PASS failed icon registrations preserve the prior choice and leave ID slots for other mods");
+}
+void testReplacementIcons(){
+    reset();
+    Registry r;
+    r.replacementIcon=icons::replacementReady;
+    TsmVanillaUIExtenderItem parent{sizeof(parent),"panel","heatpipes",nullptr,nullptr,"editor/face.png",
+                                    0,1,[](void*){},nullptr};
+    TsmVanillaUIExtenderChoice choices[]={{"hot","editor/hot.png",[](void*){},nullptr},
+                                         {"cold","editor/cold.png",[](void*){},nullptr}};
+    CHECK(r.add(&parent,0x105f0,0)&&r.attach(parent.id,choices,2,[](List*,Tool* const*){}));
+    CHECK(r.addHidden("heatpipes","heating_pipe_small"));
+    Tool native{};
+    strcpy_s(native.name,"heating_pipe_small");
+    auto build=[&](bool expectRemoval){
+        r.beginMenu();
+        Item entries[]={{&native},{&r.buttons[0].tool}};
+        int names[]={0x105f0},ends[]={2};
+        auto view=[](auto& values){
+            auto addr=reinterpret_cast<uintptr_t>(values);
+            return List{addr,addr+sizeof values,addr+sizeof values};
+        };
+        auto buttons=view(entries),titles=view(names),stops=view(ends);
+        int removed=r.hide(*lookup("heatpipes"),buttons,titles,stops,[](Item*){});
+        CHECK(removed==(expectRemoval?1:-2)&&ends[0]==(expectRemoval?1:2));
+        CHECK((entries[0].tool==&native)==!expectRemoval);
+    };
+    auto face=wipFile(L"9100000001",L"face.png");
+    write(face);
+    CHECK(icons::resolve(parent.icon,parent.icon)==icons::Ready);
+    for(auto& child:choices)CHECK(icons::resolve(child.icon,child.icon)==icons::Missing);
+    logged.clear();
+    build(false);
+    CHECK(!said("missing icon")); // Do not repeat the startup message on each reload.
+    write(gameFile(L"hot.png"));build(false);
+    write(wipFile(L"9100000001",L"cold.png"));build(true);
+    CHECK(DeleteFileW(face.c_str()));build(false);
+    write(face);build(true);
+    strcpy_s(r.choices[0].tool.icon,"../bad.png");build(false);
+    strcpy_s(r.choices[0].tool.icon,choices[0].icon);
+    result=42;CHECK(load(parent.icon)==42);build(false);
+    result=0;CHECK(!load(parent.icon));build(true);
+    puts("PASS native tools stay available for missing, invalid and failed icons until the group is usable");
 }
 void testPaths(){
     reset();
@@ -395,6 +463,8 @@ int main(){
     testChain();
     testPathFormat();
     testChoices();
+    testFailedIds();
+    testReplacementIcons();
     testPaths();
     testSetting();
     testCallbackFaults();

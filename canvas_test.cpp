@@ -51,6 +51,7 @@ struct Record {
 };
 Record records[64];
 int draws{},takes{},begins{},ends{},faultDraw{};
+bool failRestore;
 bool down{};
 Point3 pointerAt{};
 void draw(void* p,float u0,float v0,float u1,float v1,float angle,bool enabled){
@@ -96,6 +97,7 @@ void clip(float top,float bottom,float offset){
 void connect(){
     slots[2]=reinterpret_cast<void*>(+[](void* texture,const char*,int,int,unsigned,int){++static_cast<Object*>(texture)->loads;return 0;});
     slots[14]=reinterpret_cast<void*>(+[](void* texture,int stage,void* device){
+        if(failRestore&&texture==&white&&bound==&buttonArt)RaiseException(0xe0000002,0,0,nullptr);
         assert(!stage&&device==site);bound=texture;
     });
     canvas::drawing=1;
@@ -336,6 +338,47 @@ std::wstring beside(const wchar_t* name){
     *wcsrchr(file,L'\\')=0;
     return std::wstring(file)+L'\\'+name;
 }
+void testLayerRecovery(){
+    canvas::textureCount=1;
+    canvas::textures[0].object=&buttonArt;
+    mapLayer::view.scale=1;
+    mapLayer::view.width=1280;
+    mapLayer::view.height=720;
+    for(int i:{0,5,10,15})mapLayer::view.projection[i]=mapLayer::view.view[i]=1;
+    mapLayer::viewValid=true;
+    mapLayer::count=2;
+    for(int i=0;i<2;++i)mapLayer::layers[i].phase=VUE_MAP_BELOW_UI;
+    static bool button;
+    mapLayer::layers[0].draw=[](const TsmMapFrame* f,void*){
+        auto c=f->canvas;
+        if(button)c->button(c,0,0,20,20,L"Map");
+        else c->image(c,1,1,1,20,20,~0u);
+    };
+    mapLayer::layers[1].draw=[](const TsmMapFrame* f,void*){
+        const TsmMapLine line{0,0,0,.7f,0,0,2,~0u};
+        f->lines(f,&line,1);
+    };
+    for(bool useButton:{false,true}){
+        button=useButton;
+        for(int fault:{1,0}){
+            reset();faultDraw=fault;
+            Byte clipState[16];memcpy(clipState,screenPanel+0x6740,16);
+            mapLayer::phase(VUE_MAP_BELOW_UI);
+            assert(draws==2-fault&&records[draws-1].texture==&white);
+            assert(!mapLayer::passFailed&&restored()&&!memcmp(clipState,screenPanel+0x6740,16));
+        }
+    }
+    reset();faultDraw=1;failRestore=true;
+    int ended=ends;
+    mapLayer::phase(VUE_MAP_BELOW_UI);
+    assert(mapLayer::passFailed&&!draws&&restored()&&ends==ended+1&&!canvas::active.on);
+    mapLayer::phase(VUE_MAP_BELOW_UI);
+    assert(ends==ended+1);
+    failRestore=false;
+    mapLayer::passFailed=false;mapLayer::count=0;mapLayer::viewValid=false;
+    canvas::textureCount=0;canvas::textures[0]={};
+    puts("PASS failed image and button draws restore white for the next layer or stop a failed pass");
+}
 void testTextures(){
     CreateDirectoryW(beside(L"media_soviet").c_str(),nullptr);
     CreateDirectoryW(beside(L"media_soviet\\canvas_test").c_str(),nullptr);
@@ -493,6 +536,7 @@ int main(){
     testButton();
     testMissing();
     testPass();
+    testLayerRecovery();
     testTextures();
     testFrames();
 }

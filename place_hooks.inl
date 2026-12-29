@@ -216,20 +216,38 @@ void drawSettings(void* object){
     Action* clicked=nullptr;
     {
         PanelGuard guard;
-        for(int i=0,shown=0;i<place.entries.count;++i){
-            auto texture=place.textures[i];
-            if(!texture||!place.entries.actions[i].enabled())continue;
-            auto icon=settingsCell(shown++,native,top,end,scale);
-            if(icon.y+icon.size/2>height)continue;
-            auto over=[&]{
-                // Native clicks need the value -1 at 0xada4.
-                if(world[0xff3]||*reinterpret_cast<int*>(world+0xada4)!=-1)return false;
-                Point3 mouse{}; // The hit test changes the point.
-                getMouse(b+0xa9ec50,&mouse);
-                return hit(panel,&mouse,0,0);
-            };
-            if(auto pressed=drawIcon(draw,panel,device,texture,{icon.size,icon.size,{icon.x,icon.y,0}},
-                                     place.entries.actions[i],false,over))clicked=pressed;
+        // The 92-unit art repeats every 85 units. Resolve the overlap before
+        // changing the tooltip, the tint or the native press state.
+        int shown[16],count=0,winner=-1;
+        for(int i=0;i<place.entries.count;++i)
+            if(place.textures[i]&&place.entries.actions[i].enabled())shown[count++]=i;
+        auto geometry=[&](int slot){
+            auto c=settingsCell(slot,native,top,end,scale);
+            return PanelState{c.size,c.size,{c.x,c.y,0}};
+        };
+        if(count&&!world[0xff3]&&*reinterpret_cast<int*>(world+0xada4)==-1){
+            Point3 mouse{};
+            getMouse(b+0xa9ec50,&mouse);
+            float best=0;
+            auto& current=*reinterpret_cast<PanelState*>(b+0xa082f8);
+            // The game has already handled the last native button. Keep its full area.
+            for(int j=native?-1:0;j<count;++j){
+                current=geometry(j);
+                if(current.position.y+current.h/2>height)continue;
+                auto point=mouse; // Collision changes its input.
+                if(!hit(panel,&point,0,0))continue;
+                if(j<0)break;
+                const float dx=mouse.x-current.position.x,dy=mouse.y-current.position.y;
+                const float distance=dx*dx+dy*dy;
+                if(winner<0||distance<best){winner=j;best=distance;}
+            }
+        }
+        for(int j=0;j<count;++j){
+            auto cell=geometry(j);
+            if(cell.position.y+cell.h/2>height)continue;
+            int i=shown[j];
+            if(auto pressed=drawIcon(draw,panel,device,place.textures[i],cell,
+                                     place.entries.actions[i],false,[&]{return j==winner;}))clicked=pressed;
         }
     }
     if(clicked)activatePlace(VUE_SETTINGS,*clicked);
@@ -261,8 +279,7 @@ int registerPlace(int target,const TsmSidebarAction* action,decltype(Action::dra
     auto& place=places[target];
     if(!place.add(target,action,draw))return 0;
     const bool ready=ensureIcons();
-    bool ok=ready&&iconReady(action->id,L"maintab");
-    const bool icon=ok;
+    bool ok=ready;
     if(ok){
         auto route=[](size_t offset,DrawPanel fn){
             return routeSidebarCall(host->exeBase+offset,panelDraw.slot,reinterpret_cast<void*>(fn));
@@ -279,9 +296,10 @@ int registerPlace(int target,const TsmSidebarAction* action,decltype(Action::dra
             ok=watchPanel();
         }
     }
-    if(ok&&draw)ok=watchPanel()&&installTabBody(target);
+    if(ok&&draw)ok=finishReady()&&watchPanel()&&installTabBody(target);
+    if(!ok)selfProblem(L"Some extra panel buttons and tabs are off. The game version or another mod does not match.");
+    else ok=iconReady(action->id,L"maintab");
     if(!ok)--place.entries.count;
-    if(!ready||(icon&&!ok))selfProblem(L"Some extra panel buttons and tabs are off. The game version or another mod does not match.");
     host->log("Vanilla UI Extender %s action %s at %d",ok?"accepted":"rejected",action->id,target);
     return int(ok);
 }

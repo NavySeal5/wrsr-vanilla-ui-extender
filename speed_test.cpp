@@ -221,4 +221,19 @@ int main(){
     frame();
     puts("PASS divider clearance, fixed left edge, logo and cap, continuous texture and full hover bounds");
     puts("PASS speed registration, layout, drawing, active color, click isolation and alternate HUD");
+    // The failed slot must be gone when the next frame computes the strip width.
+    printed=0;labels.clear();
+    topbar::row.buttons[0].click=[](void*){throw 1;};
+    x=1230;pending=true;clicked=0;
+    frame();
+    assert(!pending&&!topbar::row.buttons[0].click&&!clicked);
+    printed=0;labels.clear();pending=true;
+    frame();
+    assert(topbar::row.count==1&&labels==L"10x"&&clicked==2&&!pending);
+    assert(layout.weather==316&&layout.population==466);
+    topbar::row.buttons[0].click=[](void*){throw 1;};
+    printed=0;pending=true;frame();
+    printed=0;frame();
+    assert(!topbar::row.count&&!printed&&layout.weather==280&&!layout.extension);
+    puts("PASS speed action failure removes one slot and restores the native layout after the last failure");
 }

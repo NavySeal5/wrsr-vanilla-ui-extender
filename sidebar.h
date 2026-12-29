@@ -43,6 +43,11 @@ struct Sidebar {
     Action* find(int title){
         return sealed&&title>=sidebarBase&&title<sidebarBase+count?actions+(title-sidebarBase):nullptr;
     }
+    int enabledCount()const{
+        int n=0;
+        for(int i=0;i<count;++i)if(actions[i].enabled())++n;
+        return n;
+    }
     void sortAndSeal(){
         if(!sealed){
             std::sort(actions,actions+count,[](const Action& a,const Action& b){
@@ -58,7 +63,7 @@ struct Sidebar {
            (list.end-list.begin)%sizeof(Tab)||list.end-list.begin>128*sizeof(Tab))return -1;
         int n=int((list.end-list.begin)/sizeof(Tab));
         auto tabs=reinterpret_cast<Tab*>(list.begin);
-        if(n+count>128||strncmp(tabs[0].key,"system",64)||tabs[0].title!=0x44c)return -1;
+        if(n+enabledCount()>128||strncmp(tabs[0].key,"system",64)||tabs[0].title!=0x44c)return -1;
         auto exists=[&](int i){
             auto native=reinterpret_cast<Tab*>(list.begin);
             for(int j=0;j<n;++j)
@@ -67,12 +72,12 @@ struct Sidebar {
         };
         if(fixed){
             size_t missing=0;
-            for(int i=0;i<count;++i)if(!exists(i))++missing;
+            for(int i=0;i<count;++i)if(actions[i].enabled()&&!exists(i))++missing;
             if(list.limit-list.end<missing*sizeof(Tab))return -2;
         }
         int added=0;
         for(int i=0;i<count;++i){
-            if(exists(i))continue;
+            if(!actions[i].enabled()||exists(i))continue;
             Tab t{};
             strcpy_s(t.key,actions[i].key);
             t.title=sidebarBase+i;
@@ -89,7 +94,10 @@ struct Hover {
         auto action=current;
         current=nullptr;
         if(!pressed||!action||blocked)return pressed;
-        if(consume(input))callbacks::click(action->key,action->click,action->context);
+        // The native row still exists until the next rebuild. Block click-through
+        // to the map and give the player a reason in both native title lookups.
+        if(consume(input)&&action->click&&!callbacks::click(action->key,action->click,action->context))
+            wcscpy_s(action->title,L"Disabled. The mod action failed. Check tesmioloader.log.");
         return false;
     }
 };

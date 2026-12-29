@@ -14,6 +14,8 @@ copies the ID and makes the label from the multiplier. It calls isActive, if
 present, to select the red text color. Keep callbacks and userData valid until
 exit. Queue the speed request in onClick. The plugin that owns the button must
 control the simulation speed. Register before the first top bar draw.
+If an action fails, the next frame removes its button and updates the spacing.
+The native layout returns when no extra action remains.
 
 The alternate display with the native fourth speed button keeps its original
 layout. It does not show the two custom buttons.

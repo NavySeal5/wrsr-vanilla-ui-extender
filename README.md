@@ -1,26 +1,65 @@
-# Vanilla UI Extender 1.26.4
+# Vanilla UI Extender 1.26.5
 
-Vanilla UI Extender adds [extra buttons](#extra-buttons), [left sidebar actions](SIDEBAR.md), construction categories, sections and buttons in Workers & Resources 1.2.0.9.
-It uses TesmioLoader API 4. Build with Visual Studio 2022 and PowerShell.
-Run ./build.ps1 -Sdk PATH with the loader src directory. The script runs the local tests.
-Run `./build_demo.ps1 -Sdk PATH` for the demo tests and icon checks.
-For an optional measurement, run `./build/map_test.exe --timing` after the build.
-It measures projection and clipping for 10,000 lines. The [in-game checklist](IN-GAME-CHECKLIST.md)
-includes the separate frame time test with drawing.
+Vanilla UI Extender lets mods add [buttons](#extra-buttons), [sidebar actions](SIDEBAR.md),
+construction menus, building sections and [map layers](DRAWING.md). The visible controls
+depend on the installed mods. The demo is optional.
 
-Close the game. Copy build/VanillaUIExtender.dll to tesmioloader/plugins in the game folder.
-Enable Vanilla UI Extender in the launcher. Restart the game. Replace this DLL to update.
-Remove it to uninstall. Dependent mods lose their menu buttons. A Workshop
-subscription to a dependent mod does not install this DLL.
+Use the 64-bit game 1.2.0.9, Steam build 26953348. The extender checks the game
+and engine files. A game update can disable controls. The development installation
+uses TesmioLoader 0.4.6 with API 4. Its log shows that it loads other plugins
+from the Workshop. This build still needs a separate Workshop installation test.
+See the [release notes](RELEASE-NOTES.md).
+
+## Installation and updates
+
+- **Workshop.** Use a loader that reads Workshop plugins. Subscribe to the extender
+  and the mods that use it. Enable them in the launcher. Restart the game.
+  You do not need to copy DLLs. Steam updates the subscribed files.
+- **Manual.** Close the game. Copy `VanillaUIExtender.dll` into
+  `tesmioloader/plugins`. Enable the plugin in the launcher and restart.
+  Replace that DLL to update. See [Upgrade from BuildMenu](#upgrade-from-buildmenu).
+- **Change installation method.** A manual DLL has priority. Move it out of
+  `tesmioloader/plugins` before you use the Workshop copy. Check
+  `plugin Vanilla UI Extender 1.26.5 from <path>` in `tesmioloader/tesmioloader.log`.
+- **Removal.** Disable dependent mods first. Close the game. Unsubscribe or
+  remove the manual DLL. Restart the game.
+
+## Source and license
+
+The extender, its API headers and the demo use the [GNU General Public License,
+version 3 only](LICENSE) (`GPL-3.0-only`). Each local package contains
+`LICENSE`, [installation instructions](INSTALL.txt) and `source.zip`.
+The 1.26.5 archive includes the [API header](vanilla_ui_extender_api.h),
+[legacy header](buildmenu_api.h), [demo source](demo.cpp) and regression tests.
+
+Use Visual Studio 2022 with the x64 C++ tools and PowerShell. The reference SDK
+is [TesmioLoader revision 7d6bb89](https://github.com/MaxLegend/TesmioLoader/tree/7d6bb8943ca5f6af817d8e7e6cf5be2c7faa818a/src).
+The reference source archive includes its unmodified `sdk/tesmio_api.h`.
+To rebuild from that archive, extract it and run these commands in its root folder.
+
+```powershell
+$sdk = (Resolve-Path .\sdk).Path
+.\build.ps1 -Sdk $sdk
+.\build_demo.ps1 -Sdk $sdk
+```
+
+In a repository checkout, use the SDK source directory for `-Sdk`. The default
+is `../earthworks-mod/external/TesmioLoader/src`. Both build scripts run tests.
+`./build/map_test.exe --timing` measures projection and clipping of 10,000 lines.
+Use the [in-game checklist](IN-GAME-CHECKLIST.md) to measure frame time with drawing.
 
 ## Workshop folder
 
-Run ./stage.ps1 after ./build.ps1. It copies the DLL to
-`media_soviet/workshop_wip/9100000040/plugins` in the game folder and creates
-`workshopconfig.ini` if it is missing. The DLL is the only file that the extender
-needs to run. `./stage.ps1 -Demo` stages the demo and its icons as a separate item.
-The loader does not load plugins from `workshop_wip`, so also copy the DLL to
-`tesmioloader/plugins` for tests in the game.
+After both builds, close the game and run `./prepare_test.ps1`. It stages both
+local items and installs the tested DLLs in `tesmioloader/plugins`. The loader
+does not load DLLs from `workshop_wip`. The script leaves the launcher settings
+unchanged. Run `./prepare_test.ps1 -Check` to verify both items and manual copies.
+
+To stage only one item, use `./stage.ps1` for the extender (local ID 9100000040)
+or `./stage.ps1 -Demo` for the demo (9100000042). Both scripts accept `-Game`.
+The staging script also accepts `-Id` and `-Check`. It checks the SHA-256
+manifest, keeps existing metadata and rejects unexpected files. It prepares
+the whole item before it replaces the previous folder. No script uploads files.
 
 ## Icons for mods
 
@@ -63,7 +102,7 @@ For these, call `useIcon` before the registration of that ID:
 ```cpp
 if (api && api->structSize >= offsetof(TsmVanillaUIExtenderApi, useIcon)
         + sizeof(api->useIcon) && api->useIcon) {
-    // 0: invalid ID or path, missing file or a late call.
+    // A missing file, full table, invalid request or late call returns 0.
     if (!api->useIcon("my_mod_report", "editor/maintab_lines.png"))
         host->log("My Mod: the icon is missing");
     api->registerSidebarAction(&action); // action.id is "my_mod_report"
@@ -72,7 +111,7 @@ if (api && api->structSize >= offsetof(TsmVanillaUIExtenderApi, useIcon)
 
 `useIcon` also works with a PNG of your mod. It uses the same search order. A second
 call before the registration replaces the file. A return value of 1 means that the
-file exists. Thus you can also use it to check an icon.
+file exists. All mods share 256 icon IDs. A failed file lookup uses no new ID.
 
 The extender changes one function of the engine, the texture file load, only when an
 icon must come from a different file. If it cannot do that, the registration of such an
@@ -182,6 +221,8 @@ Lower orders come first. IDs break ties. The service copies all strings.
 From version 1.26.4, the extender runs construction button and choice callbacks
 after the game draws the full menu in the same frame. If the game rebuilds
 the menu or the player leaves the republic first, the extender cancels the click.
+If the action fails, the extender restores the previous native tool in the same
+menu. A new menu, another open group or a newer selection takes priority.
 Keep the callback and context valid until exit. Queue work and return immediately.
 Register only during startup. The limit is 64 custom buttons and 128 total items per category.
 
@@ -219,14 +260,15 @@ if (api && api->structSize >= offsetof(TsmVanillaUIExtenderApi, registerMainMenu
 }
 ```
 
-The example puts Mod settings just above Exit on the title screen.
-The game can add an optional first row. The Exit position follows this change.
+The example puts Mod settings just above **Quit** on the title screen.
+The game can add an optional first row. The **Quit** position follows this change.
+The next layout omits failed actions and keeps the native row targets.
 
 | Position | Result |
 | --- | --- |
 | `VUE_MAIN_TOP` or 0 | Before the first standard entry |
 | 1 to 30 | After this many standard entries, or at the end if the list is shorter |
-| `VUE_MAIN_BEFORE_EXIT` | Before the last standard entry (Exit) |
+| `VUE_MAIN_BEFORE_EXIT` | Before the last standard entry (Quit) |
 | `VUE_MAIN_END` | After all standard entries |
 
 Entries at the same position use the order and ID rules below.
@@ -288,7 +330,10 @@ If the game rebuilds the menu during a replacement callback, that build also
 keeps the native buttons. The next build checks the replacement again.
 If the extender removed a native button in that category, a failed click shows
 a warning in the current republic. Reload the republic to restore the native buttons.
-An icon failure alone does not disable a click action. The extender also keeps
+The extender checks the parent icon and every choice icon before it hides tools.
+If an image is missing, the native buttons stay available. Restore the images
+and restart the game. An icon failure alone leaves the click action enabled.
+The extender also keeps
 native buttons if it cannot verify the game function that releases the choices
 of a removed button.
 
@@ -368,6 +413,7 @@ Only its choices run callbacks when the group registration succeeds.
 Use unique IDs across all buttons and choices. The service copies IDs and
 icon paths. Keep callbacks and contexts available until exit. The limit
 is 128 choices across all groups. No further nesting is available.
+Call `registerChoices` only if your own parent registration succeeded.
 
 The game binds the first choice at RVA 0x54DF0. The native builder adds
 tool pointers with 0x20C00. The draw loop checks the list length at 0x9BB01.
@@ -467,7 +513,7 @@ This function remains available to plugins that use version 1.5 or later.
 | Overlays | VUE_OVERLAYS | O |
 | Automatic vehicle replacement | VUE_REPLACEMENT | R |
 | Minimap resource column | VUE_MINIMAP | M |
-| Settings, "Other" row (since 1.25) | VUE_SETTINGS | S |
+| Settings, "Other" row (since 1.25) | VUE_SETTINGS | S and H |
 
 ```cpp
 TsmSidebarAction action{sizeof(action), "example_report", L"Report", 10, openReport, nullptr};
@@ -505,6 +551,8 @@ in a game, not in the settings of the title screen. For the title screen, use
 places in total. More icons go in rows below the page content. An icon that does
 not fit on the screen does not show. Versions before 1.25 return zero.
 Controller navigation does not work with these buttons.
+Where two mod icons overlap, the nearer centre determines the tooltip and the click.
+The native icon retains its full click area.
 
 Test with your UI scale before release.
 

@@ -260,10 +260,10 @@ void testChoices(){
             game[worldRva+0xc9a4]=0;
             throw 3;
         };
-        selected=&choice.tool;
-        registry.dispatch(selected,selected,true,!repeat);
         auto prior=hadSelection?&previous:nullptr;
-        selected=prior;
+        selected=&choice.tool;
+        registry.dispatch(selected,selected,true,!repeat,prior);
+        assert(!selected);
         assert(!registry.finishClick(selected,openItem));
         assert(!current&&!opened&&!choice.click&&!parent.lastActive&&!parent.remembered);
         assert(group.tool==&choice.tool); // No write to the retired item.
@@ -422,8 +422,32 @@ void testConstructionDraw(){
             }
         }
     }
+    // Start with a native selection and let the real wrapper dispatch a failed choice.
+    for(auto action:{Keep,Rebuild,Exit}){
+        republic.change(true);
+        registry.beginMenu();
+        change=action;
+        parent.remember=true;
+        group.tool=&parent.tool;
+        open=&group;
+        opened=1;
+        selected=&stock;
+        hit=0;draws=calls=0;
+        registry.choices[0].click=[](void*){
+            ++calls;
+            assert(!selected);
+            selected=&active;
+            if(change==Rebuild)registry.beginMenu();
+            throw 1;
+        };
+        wrapper(world);
+        assert(draws==1&&!registry.pending&&!registry.beforeClick);
+        assert(calls==int(action!=Exit));
+        assert(selected==(action==Keep?&stock:action==Rebuild?&active:nullptr));
+    }
     open=nullptr;
     selected=nullptr;
+    puts("PASS a failed tool change restores the prior native selection only within the same menu");
     puts("PASS construction call checks, chaining, complete choice loops, shorter groups, closure and rebuild");
     puts("PASS closed groups restore the successful choice icon and pending clicks expire on rebuild or exit");
 }
@@ -530,7 +554,18 @@ int main(){
     stub.patchIat=[](void*,const char*,const char*,void*,void**,const char*){return 0;};
     stub.provide=[](const char*,unsigned,const void*){return 1;};
     TsmPluginInfo info{};
-    assert(!TsmPluginInit(&stub,&info));
+    assert(!TsmPluginInit(&stub,&info)&&!strcmp(info.version,VUE_VERSION));
+    assert(registry.replacementIcon==icons::replacementReady);
+    auto dll=LoadLibraryW(L".\\VanillaUIExtender.dll");
+    assert(dll);
+    auto version=(TsmPluginApiVersionFn)GetProcAddress(dll,TSM_EXPORT_APIVERSION);
+    auto init=(TsmPluginInitFn)GetProcAddress(dll,TSM_EXPORT_INIT);
+    TsmPluginInfo exported{};
+    assert(version&&version()==4&&init&&!init(&stub,&exported));
+    assert(!strcmp(exported.name,"Vanilla UI Extender")&&!strcmp(exported.version,VUE_VERSION));
+    assert(GetProcAddress(dll,TSM_EXPORT_START));
+    FreeLibrary(dll);
+    puts("PASS built extender DLL reports the expected name, loader API and release version");
     testReplacement(false,false);
     testReplacement(true,false);
     testReplacement(false,true);

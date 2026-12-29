@@ -60,17 +60,26 @@ If a control is missing or does not respond, check the [b]Mod problems[/b] dialo
 [h2]Installation[/h2]
 
 [list]
-[*]Install TesmioLoader.
+[*]Install TesmioLoader with support for Workshop plugins.
 [*]Subscribe to Vanilla UI Extender.
 [*]Subscribe to the mods that use it.
 [*]Enable the required plugins in the TesmioLoader launcher and start the game.
 [/list]
 
+The demo is optional. No manual DLL copy is necessary.
+
 [b]Requirements[/b]
 [list]
-[*]Workers & Resources: Soviet Republic 1.2.0.9
-[*]TesmioLoader with API version 4
+[*]Workers & Resources: Soviet Republic 1.2.0.9, 64-bit, Steam build 26953348
+[*]TesmioLoader with API version 4. The development installation uses 0.4.6.
 [/list]
+
+If you installed a DLL manually, the loader uses that copy first. Close the game.
+Move the manual DLL and any old BuildMenu DLLs out of tesmioloader/plugins.
+Restart the game. Check the version and path in tesmioloader.log.
+
+Steam updates the subscribed files. For manual updates, close the game and replace the DLL.
+To remove the extender, disable dependent mods first. Then unsubscribe or remove the manual DLL.
 
 [b]Important:[/b] Keep Vanilla UI Extender enabled while you use mods that require it. If you disable it, those mods can lose their buttons, panels or other interface functions.
 
@@ -78,6 +87,5 @@ If a control is missing or does not respond, check the [b]Mod problems[/b] dialo
 
 Vanilla UI Extender provides a shared API for TesmioLoader DLL plugins. It handles integration with the game interface, control placement, icon loading, drawing and mouse input.
 
-You can concentrate on what your mod does and let the extender handle how players access it.
-
-[b]More tools for your republic. One familiar interface.[/b]
+Open source.zip in the item folder for the API header, example plugin and build instructions.
+The extender and the demo use the GNU General Public License, version 3 only. See LICENSE.

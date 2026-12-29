@@ -6,7 +6,8 @@ This builds and tests the demo separately from the extender.
 
 The loader reads both DLLs from `tesmioloader/plugins`. Use `./stage.ps1 -Demo` to put
 the icons in `media_soviet/workshop_wip/9100000042`. No Workshop download is necessary.
-Enable Dynamic Rivers to see the Dam button between 2 and 3.
+The optional Dam button between 2 and 3 requires a mod that uses the shared
+`dynamic_rivers.dams` section in Plumbing. Without it, expect 2 and 3 together.
 
 ## Buttons and panels
 
@@ -16,7 +17,7 @@ Use [A2](IN-GAME-CHECKLIST.md#a2-icons) to check the icons and their source.
 In a disposable republic, click **B** in the left sidebar and close its dialog.
 Click **A** and close its dialog. Check that Settings, Population statistics and Economy and trade still open.
 
-Check the [seven extra buttons](README.md#extra-buttons). Open each panel in turn.
+Check the [seven locations](README.md#extra-buttons). Open each panel in turn.
 Select E, V, L, O and R in their respective panels.
 Check that the demo text replaces the game controls below the icons.
 Check that every game tab and demo icon stays in the same position.
@@ -27,7 +28,7 @@ Expand the minimap and check M below the resource icons.
 Check V, L, O and R at the end of each panel's icon row. Close and open
 each panel again. Check the last game tab and the small tool next to R.
 Check that both toolbars above the minimap show only game controls.
-Use [A3](IN-GAME-CHECKLIST.md#a3-settings-button) for the Settings button.
+Use [A3](IN-GAME-CHECKLIST.md#a3-settings-buttons) for the adjacent **S** and **H** buttons.
 Repeat the panel checks at 80% and 100% UI scale. Check that a click does not
 start construction or change a map filter.
 
@@ -126,14 +127,15 @@ Then check these custom sections after Sewage in Plumbing.
 | Section | Buttons from left to right |
 | --- | --- |
 | Demo A | 1 |
-| Dams | 2, Dam, 3 |
+| Dams | 2, optional Dam, 3 |
 | Demo B | 4 |
 
 Click each direct action or choice. A dialog identifies its position. Close it before the next click.
 Each dialog action also writes the button ID to the loader log. The demo places no buildings.
 It registers the buttons in reverse order to demonstrate how Vanilla UI Extender sorts them.
 
-Disable Vanilla UI Extender Demo and restart to remove the test buttons. Keep Vanilla UI Extender enabled
-for Dynamic Rivers. To uninstall the demo, close the game and remove VanillaUIExtenderDemo.dll
-from tesmioloader/plugins and the folder `media_soviet/workshop_wip/9100000042`.
-To update the demo, run build_demo.ps1 and stage.ps1 -Demo, then copy the DLL again.
+Disable Vanilla UI Extender Demo and restart to remove the test buttons.
+Keep the extender enabled for mods that use it. To uninstall the demo, close
+the game and unsubscribe or remove the manual DLL from `tesmioloader/plugins`.
+Keep the development item with its icons and metadata. To update the local test
+installation, build both DLLs and run `./prepare_test.ps1`.

@@ -21,6 +21,7 @@ struct Entry {
     char source[nameSize]; // The requested path relative to media_soviet.
     wchar_t wide[260];     // The full path of a file in a Workshop item. Empty for a game icon.
     char file[260];
+    std::atomic<bool> failed{false};
 };
 Entry entries[limit];
 std::atomic<int> count{0}; // Entries are only appended.
@@ -174,7 +175,7 @@ bool isFile(const std::wstring& path){
     return attributes!=INVALID_FILE_ATTRIBUTES&&!(attributes&FILE_ATTRIBUTE_DIRECTORY);
 }
 // The path must be valid.
-bool locate(const char* path,Found& found){
+bool locate(const char* path,Found& found,bool report=true){
     scan();
     std::wstring relative=widen(path);
     std::replace(relative.begin(),relative.end(),L'/',L'\\');
@@ -186,14 +187,14 @@ bool locate(const char* path,Found& found){
         if(first.empty()){
             first=usable(file);
             firstItem=name;
-        }else if(name!=firstItem)
+        }else if(report&&name!=firstItem)
             host->log("Vanilla UI Extender warning: two mods have %s. Used %s, not %s",path,
                       printable(first).c_str(),printable(file).c_str());
     }
     if(!first.empty()){found={first,false};return true;}
     const auto native=game+L"\\media_soviet\\"+relative;
     if(isFile(native)){found={native,true};return true;}
-    host->log("Vanilla UI Extender missing icon %s. Searched %s\\<item>\\media_soviet (%zu items), "
+    if(report)host->log("Vanilla UI Extender missing icon %s. Searched %s\\<item>\\media_soviet (%zu items), "
               "%s\\media_soviet\\workshop_wip\\<item>\\media_soviet (%zu items) and %s\\media_soviet",path,
               printable(workshop).c_str(),subscribed.size(),printable(game).c_str(),unpublished.size(),
               printable(game).c_str());
@@ -245,10 +246,12 @@ int loadAbsolute(void* texture,const char* file,int width,int height,unsigned le
 }
 bool loaded(int result){return result==0||result==3;}
 int load(void* texture,const char* path,int width,int height,unsigned levels,int format){
-    const Entry* entry=nullptr;
+    Entry* entry=nullptr;
     const int n=count.load(std::memory_order_acquire);
     for(int i=0;path&&i<n;++i)if(!strcmp(entries[i].name,path)){entry=entries+i;break;}
     if(!entry)return previous(texture,path,width,height,levels,format);
+    // A thrown exception can skip the return code. Leave the failure set in that case.
+    entry->failed=true;
     int result;
     if(!entry->wide[0]){
         result=previous(texture,entry->source,width,height,levels,format);
@@ -268,6 +271,7 @@ int load(void* texture,const char* path,int width,int height,unsigned levels,int
         }
     }
     // 3: the game already has this image, for example from registerTexture. It uses it again.
+    entry->failed=!loaded(result);
     if(!loaded(result))host->log("Vanilla UI Extender cannot load %s for %s (result %d)",
                         entry->wide[0]?entry->file:entry->source,entry->name,result);
     return result;
@@ -296,10 +300,15 @@ bool hooked(){
     return hookState>0;
 }
 // Make the game load the file at path when it asks for name.
-Result resolve(const char* name,const char* path){
+Result resolve(const char* name,const char* path,bool recheck=false){
     if(!name||strnlen(name,nameSize)>=nameSize)return Missing;
     const int n=count.load(std::memory_order_relaxed);
     for(int i=0;i<n;++i)if(!strcmp(entries[i].name,name)){
+        if(recheck){
+            const auto& e=entries[i];
+            if(e.failed||strcmp(e.source,path))return Missing;
+            if(e.wide[0])return isFile(e.wide)?Ready:Missing;
+        }
         if(path&&strcmp(entries[i].source,path))
             host->log("Vanilla UI Extender %s already uses %s, not %s",name,entries[i].source,path);
         return Ready;
@@ -310,14 +319,17 @@ Result resolve(const char* name,const char* path){
         return Missing;
     }
     Found found;
-    if(!locate(path,found))return Missing;
+    if(!locate(path,found,!recheck))return Missing;
     if(found.native&&!strcmp(name,path))return Ready; // The game finds it.
+    // A rebuild can reuse an existing texture hook, but must never install one.
+    if(recheck&&hookState!=1)return Missing;
     if(n==limit){
         host->log("Vanilla UI Extender icon table is full. Skipped %s",name);
         return Unavailable;
     }
     if(!hooked())return Unavailable;
     auto& e=entries[n];
+    e.failed=false;
     strcpy_s(e.name,name);
     strcpy_s(e.source,path);
     e.wide[0]=0;e.file[0]=0;
@@ -331,9 +343,18 @@ Result resolve(const char* name,const char* path){
     count.store(n+1,std::memory_order_release);
     return Ready;
 }
-Id* entry(const char* id){
+bool replacementReady(const char* path){
+    return validPath(path)&&resolve(path,path,true)==Ready;
+}
+Id* findId(const char* id){
     for(int i=0;i<idCount;++i)if(!strcmp(ids[i].id,id))return ids+i;
-    if(idCount==idLimit)return nullptr;
+    return nullptr;
+}
+Id* addId(const char* id){
+    if(idCount==idLimit){
+        host->log("Vanilla UI Extender icon ID table is full. Skipped %s",id);
+        return nullptr;
+    }
     auto& next=ids[idCount++];
     next={};
     strncpy_s(next.id,id,_TRUNCATE);
@@ -344,12 +365,13 @@ int useIcon(const char* id,const char* path){
     if(!validId(id)||!validPath(path)){
         host->log("Vanilla UI Extender rejected an invalid icon choice");return 0;
     }
-    for(int i=0;i<idCount;++i)if(!strcmp(ids[i].id,id)&&ids[i].used){
+    auto choice=findId(id);
+    if(choice&&choice->used){
         host->log("Vanilla UI Extender rejected a late icon choice for %s",id);return 0;
     }
     Found found;
     if(!locate(path,found))return 0;
-    auto choice=entry(id);
+    if(!choice)choice=addId(id);
     if(!choice)return 0;
     strcpy_s(choice->path,path);
     return 1;
@@ -359,8 +381,14 @@ int useIcon(const char* id,const char* path){
 bool iconReady(const char* id,const wchar_t* prefix){
     char name[icons::nameSize];
     if(sprintf_s(name,"editor/%ls_%s.png",prefix,id)<0)return false;
-    auto choice=icons::entry(id);
+    auto choice=icons::findId(id);
+    if(!choice&&icons::idCount==icons::idLimit){
+        host->log("Vanilla UI Extender icon ID table is full. Skipped %s",id);
+        return false;
+    }
     if(icons::resolve(name,choice&&choice->path[0]?choice->path:name)!=icons::Ready)return false;
-    if(choice)choice->used=true;
+    if(!choice)choice=icons::addId(id);
+    if(!choice)return false;
+    choice->used=true;
     return true;
 }

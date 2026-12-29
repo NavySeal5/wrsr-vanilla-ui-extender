@@ -222,11 +222,13 @@ struct Registry {
         return tool;
     }
     int groupDraws{}; // Draws of the open group that the game has still to do.
-    // Keep only an extender tool. The native item can move during the draw.
+    // Never save a menu item. Tool selections expire with this menu.
     Tool* pending{};
+    Tool* beforeClick{};
     bool repeat{};
     void cancelDraw(){
         pending=nullptr;
+        beforeClick=nullptr;
         repeat=false;
         groupDraws=0;
     }
@@ -243,6 +245,7 @@ struct Registry {
     }
     uint64_t menuSerial{};
     void (*replacementFailed)(const char*){};
+    bool (*replacementIcon)(const char*){};
     bool click(Button& parent,Choice* choice){
         const char* id=choice?choice->tool.name:parent.tool.name;
         auto& fn=choice?choice->click:parent.click;
@@ -266,13 +269,13 @@ struct Registry {
     // a repeat click can close the same group that is still on the screen.
     bool finishClick(Tool*& selected,ReadOpen readOpen=nullptr){
         auto tool=pending;
+        auto prior=selected?selected:beforeClick;
         bool fromFace=repeat;
         cancelDraw();
         if(!tool)return false;
         auto b=owner(tool);
         if(!b||b->clicking)return false;
         const auto serial=menuSerial;
-        auto prior=selected;
         auto c=choiceFor(tool);
         auto initial=readOpen?readOpen():nullptr;
         auto face=initial?initial->tool:nullptr;
@@ -428,7 +431,7 @@ struct Registry {
     // The game can still read more choices with the original loop count.
     // Remove the temporary selection now. Do not call a plugin in that loop.
     bool dispatch(Tool* tool,Tool*& selected,bool clicked,bool inGroup=false,
-                  const Tool* before=nullptr){
+                  Tool* before=nullptr){
         auto c=choiceFor(tool);
         auto b=c?owner(tool):find(tool);
         if(!b)return clicked;
@@ -440,6 +443,9 @@ struct Registry {
         bool fromFace=c&&b->remember&&!inGroup;
         if(fromFace&&before&&before==b->lastActive)return false;
         pending=tool;
+        // The native draw has already replaced the old selection with this button.
+        // Never restore a temporary extender command as a construction tool.
+        beforeClick=before&&!owner(before)?before:nullptr;
         repeat=fromFace;
         // Leave the native face unchanged until the callback succeeds.
         return false;
@@ -530,8 +536,11 @@ struct Registry {
             int j=0;
             while(j<n&&entries[j].tool!=&button.tool)++j;
             bool usable=!button.clicking&&(button.choiceCount!=0||button.click!=nullptr);
-            for(int k=0;k<button.choiceCount;++k)
-                if(!choices[button.firstChoice+k].click)usable=false;
+            if(replacementIcon&&!replacementIcon(button.tool.icon))usable=false;
+            for(int k=0;usable&&k<button.choiceCount;++k){
+                const auto& choice=choices[button.firstChoice+k];
+                if(!choice.click||(replacementIcon&&!replacementIcon(choice.tool.icon)))usable=false;
+            }
             if(j==n||!usable){
                 complete=false;
                 if(missing)missing(category.key,button.tool.name);

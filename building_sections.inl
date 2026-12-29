@@ -204,7 +204,8 @@ bool install(){
 }
 int registerBuildingSectionAt(const TsmBuildingSection* p,int placement,const char* anchor,int missing){
     if(!building::add(p,placement,anchor,missing))return 0;
-    static const bool ready=building::install();
+    // A mod can register a section without registering a construction button.
+    static const bool ready=finishReady()&&building::install();
     if(!ready){
         building::count=0;
         host->log("Vanilla UI Extender building layout unavailable. Check game version and layout hooks.");

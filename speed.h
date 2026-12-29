@@ -16,6 +16,15 @@ struct Row {
     Button buttons[2]{};
     unsigned count{};
     bool sealed{};
+    void removeFailed(){
+        unsigned kept=0;
+        for(unsigned i=0;i<count;++i){
+            if(!buttons[i].click)continue;
+            if(i!=kept)buttons[kept]=buttons[i];
+            ++kept;
+        }
+        while(count>kept)buttons[--count]={};
+    }
     bool add(const TsmSpeedButton* items,unsigned n){
         if(sealed||!items||!n||n>2-count)return false;
         for(unsigned i=0;i<n;++i){

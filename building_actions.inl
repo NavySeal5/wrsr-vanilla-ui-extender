@@ -132,18 +132,18 @@ bool install(){
 int registerAction(const TsmBuildingAction* p){
     int before=count;
     if(!add(p))return 0;
-    if(!iconReady(p->id,L"maintab")){
-        int i=0;
-        while(i<count&&strcmp(buttons[i].key,p->id))++i;
-        if(i<count)std::move(buttons+i+1,buttons+count,buttons+i);
-        count=before;
-        return 0;
-    }
     static const bool ready=install();
     if(!ready){
         count=0;
         host->log("Vanilla UI Extender building actions unavailable. Check game build and hooks.");
         selfProblem(L"Building action buttons are off. The game version or another mod does not match.");
+        return 0;
+    }
+    if(!iconReady(p->id,L"maintab")){
+        int i=0;
+        while(i<count&&strcmp(buttons[i].key,p->id))++i;
+        if(i<count)std::move(buttons+i+1,buttons+count,buttons+i);
+        count=before;
         return 0;
     }
     host->log("Vanilla UI Extender registered building action %s",p->id);

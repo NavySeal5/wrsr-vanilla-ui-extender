@@ -1,26 +1,44 @@
-# In-game checklist for Vanilla UI Extender 1.26.4
+# In-game checklist for Vanilla UI Extender 1.26.5
 
 Do the game starts in the sequence A, B, C. Do the line load test in section 5 in game start A.
 Write the results in the table at the end. Section 5 has its own table.
 
 ## 1. Preparation
-Close the game. Use version 1.26.4 of both the extender and the demo.
+Close the game. Use version 1.26.5 of both the extender and the demo.
+If the test build is already installed, start at **Launcher settings** below.
+Use `./prepare_test.ps1 -Check` for a read-only check of the installed files.
 The commands below use the game folder `D:\SteamLibrary\steamapps\common\SovietRepublic`.
 The loader reads both DLLs from `tesmioloader\plugins`. The demo icons come from
 `media_soviet\workshop_wip\9100000042`.
 
 ```powershell
-Set-Location D:\dev\wrsr-vanilla-ui-extender
-.\build.ps1          # builds and tests the extender
-.\build_demo.ps1     # builds and tests the demo and its icons
-.\stage.ps1 -Demo    # to workshop_wip\9100000042 (demo DLL and icons)
-$plugins = 'D:\SteamLibrary\steamapps\common\SovietRepublic\tesmioloader\plugins'
-Copy-Item .\build\VanillaUIExtender.dll, .\build\VanillaUIExtenderDemo.dll $plugins -Force
+.\build.ps1
+.\build_demo.ps1
+.\prepare_test.ps1
+.\prepare_test.ps1 -Check
 ```
 
-The scripts accept `-Sdk` and `-VS` (build) or `-Game` and `-Id` (stage).
+Run the commands from the project directory. If you extracted `source.zip`,
+use the [SDK commands](README.md#source-and-license) for the first two steps.
+The scripts accept `-Sdk`
+and `-VS` for the builds and `-Game` for installation. Use the same build
+for all tests. Keep both build manifests with the results.
 
-1. Enable both plugins. Check that the game folders `media_soviet\gui` and
+### Launcher settings
+
+Record the initial plugin switches, UI scale, display mode and frame limit.
+Restore them when the tests are complete.
+
+- Enable **Vanilla UI Extender** and **Vanilla UI Extender Demo**.
+- Disable **MoveNode** for starts A and B. Enable it for C.
+- Enable **Vehicle Production Manager** for A9 if installed. If it is absent,
+  record that part as untested. Still check A and B on the sidebar.
+- For the compatibility tests, use HeatingRework, Earthworks Planning,
+  Custom Fields, Custom Time and ModularFramework. Record unavailable mods.
+- Keep any old BuildMenu provider off. Test the extender alone in a separate
+  start if you need to check the native controls without dependent mods.
+
+1. Check that the game folders `media_soviet\gui` and
    `media_soviet\editor` contain no old `vue_demo` icons.
 2. Make a disposable republic. Do not save over a republic that you want to keep.
 3. Make a second disposable republic for check A9. Include a completed building in it.
@@ -40,7 +58,7 @@ Keep `MoveNode` disabled. Set the UI scale to 100%.
 ### A1. Problem report
 1. Start the game.
 2. Check that no **Mod problems** dialog opens. Do not load a republic.
-3. Select **UI Extender Demo** above **Exit** in the main menu.
+3. Select **UI Extender Demo** above **Quit** in the main menu.
 4. Close the demo dialog.
 5. Wait in the main menu.
 
@@ -70,15 +88,18 @@ The log has no `Vanilla UI Extender cannot load` line.
 
 [ ] Pass  [ ] Fail
 
-### A3. Settings button
+### A3. Settings buttons
 1. Open Settings in the game.
-2. Find **S** after the game icons in the **Other** row.
-3. Hold the pointer on **S**.
-4. Click **S**.
-5. Close the dialog.
+2. Find **S** and **H** after the game icons in the **Other** row.
+3. Move the pointer slowly between them. Check for one highlight and one tooltip.
+4. Click on each side of the common edge. Close each dialog before the next click.
+5. Click the last native icon. Check that only the native action runs.
 6. Open a page of Settings.
 
-The tooltip must show **Settings**. One dialog must open. **S** must be absent on the page.
+The first line of the dialog must agree with the tooltip.
+Check for **S   Settings** and **H   Help** in the respective dialogs.
+One click must open one dialog. Neither button must appear on the next page.
+Check for `clicked vue_demo_s` and `clicked vue_demo_help` in the loader log.
 
 [ ] Pass  [ ] Fail
 
@@ -175,7 +196,8 @@ Check for the same results. A click must not start construction or change a map 
 [ ] Pass  [ ] Fail
 
 ### A9. Reload of a republic
-Do steps 1 to 7 for each load in the table. Use the first republic for the initial test.
+Start in the first republic. Do steps 1 to 7 for each load in the table.
+Then do the extra reload check below.
 
 | Load | Action in step 3 | Result |
 | --- | --- | --- |
@@ -193,8 +215,34 @@ Do steps 1 to 7 for each load in the table. Use the first republic for the initi
    The timing label must first show **measuring**, then a new average for zero lines.
 6. Check the icons and **Demo click**. Each demo button must appear once in the sidebar,
    panels and construction menu. The **Mod problems** dialog must stay closed.
-7. After the direct load, check for **A**, **B** and the Vehicle Production Manager button.
+7. After the direct load, check for **A**, **B** and the Vehicle Production Manager button if enabled.
    Check for a new `sidebar inserted` line in the log. There must be no `skipped sidebar` line.
+
+**Extra reload check**
+
+1. Select **E** and expand a building section. Load the second republic directly.
+2. Open Economy and trade. Check for the native panel content.
+3. Select a building. Check that the section is closed.
+4. Save the disposable republic under a new name. Load it and check the log for write errors.
+
+[ ] Pass  [ ] Fail
+
+### A10. Construction, speed controls and panel edges
+
+1. With HeatingRework active, check both heating pipe groups. Each group has
+   two rows of five choices. Test both toolbar positions.
+2. Choose a pipe. Check its icon on the parent. Cancel the tool and click
+   the parent again. Change groups quickly. Confirm the selected tool each time.
+3. Start and stop an Earthworks tool. Check its active and normal icons.
+4. With Custom Time active, test the native speeds and each added speed.
+   Check currency popups, weather and the population indicators.
+5. Open each panel in [the demo guide](DEMO.md). Test the minimap,
+   scrolling, a building with several storage sections and the **H** action.
+   Check Escape, focus and window resizing while a tool is active.
+6. Repeat A3 at a larger supported scale. Check the top bar at a width
+   below 1900 UI units. Record any clipping.
+
+[ ] Pass  [ ] Fail  [ ] Partly tested
 
 ## 3. Game start B with reverse load order
 The loader has no load order setting. The loader source loads and starts plugins by file name.
@@ -215,7 +263,7 @@ If the log does not confirm the reverse order, record "not done".
 [ ] Pass  [ ] Fail
 
 ## 4. Game start C with MoveNode enabled
-MoveNode is installed (Workshop item 3845605198). It is disabled. It patches the same map call.
+MoveNode (Workshop item 3845605198) changes the same map call.
 
 1. In the launcher, enable **MoveNode**.
 2. Start the game and load the first republic.
@@ -223,8 +271,8 @@ MoveNode is installed (Workshop item 3845605198). It is disabled. It patches the
 4. Do A6 and A7. Use row C in the A7 table.
 5. Press **N** to start **Edit paths**. Check that its hint boxes show.
 6. Close the game.
-7. Disable **MoveNode** again.
-8. Set the UI scale to your usual value.
+7. Restore the initial plugin switches.
+8. Restore the initial UI scale, display mode and frame limit.
 
 Check that the square and the hint boxes show. The log must contain neither
 `hint boxes: the call at +0x4A8FC7 is not the one expected` nor `map layers unavailable`.
@@ -264,7 +312,7 @@ The plan gives no pass limit. You decide if the frame time is acceptable.
 [ ] Acceptable  [ ] Not acceptable
 
 ## 6. Results
-Check for game version 1.2.0.9 in the main menu. Check the loader log for version 1.26.4
+Check for game version 1.2.0.9 in the main menu. Check the loader log for version 1.26.5
 of **Vanilla UI Extender** and **Vanilla UI Extender Demo**. Record the actual versions.
 Include the other plugin versions, DLC and window mode in the notes.
 
@@ -274,3 +322,22 @@ Include the other plugin versions, DLC and window mode in the notes.
 | A | | | | | 80% | |
 | B | | | | | | |
 | C | | | | | | |
+
+## 7. Separate installation tests before publication
+
+Use an isolated installation for each test. Keep the development folders intact.
+
+- [ ] Run the extender alone. Check native menus and the absence of demo controls.
+- [ ] Use a local test mod that replaces a native button. Omit a choice icon
+      from its test folder. Check the log for the missing file. The native
+      button must remain available. Restore the icon and restart the game.
+      Check that all choices work and the native button disappears.
+      Keep subscribed files and native game files unchanged.
+- [ ] When a Workshop test copy is available, use it without manual DLLs or development icons.
+      Verify the DLL and PNG paths under the subscribed items. Check both versions.
+- [ ] Switch from a manual copy to a Workshop copy. Check which DLL loads.
+      Test the change from BuildMenu with one provider enabled.
+- [ ] Disable the extender. Check that the game can reload the disposable
+      republic and that dependent mods give the expected warnings.
+- [ ] Record enabled DLC, resolution, scale, loader options and all plugin versions.
+      Record unavailable combinations as untested.
