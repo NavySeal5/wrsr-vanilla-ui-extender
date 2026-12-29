@@ -11,8 +11,8 @@
 #include <vector>
 #include "tesmio_api.h"
 #include "version.h"
-#include "places.h"
-#include "speed.h"
+#include "panels/places.h"
+#include "topbar/speed.h"
 struct ListSite {
     void* entry;
     unsigned heading,call;
@@ -620,14 +620,14 @@ int hideNative(const char* category,const char* button){
     host->log("Vanilla UI Extender accepted to hide %s in %s",button,category);
     return 1;
 }
-#include "place_hooks.inl"
-#include "canvas.inl"
-#include "building_sections.inl"
-#include "building_actions.inl"
-#include "main_menu.inl"
+#include "panels/place_hooks.inl"
+#include "drawing/canvas.inl"
+#include "buildings/building_sections.inl"
+#include "buildings/building_actions.inl"
+#include "panels/main_menu.inl"
 #include "problems.inl"
-#include "speed.inl"
-#include "map_layer.inl"
+#include "topbar/speed.inl"
+#include "drawing/map_layer.inl"
 void clearRepublicUi(){
     selectedTab=nullptr;
     selectedPlace=-1;

@@ -18,7 +18,7 @@ foreach ($package in $core,$demo) {
     }
 }
 $archives = foreach ($package in $core,$demo) {
-    (Get-FileHash -LiteralPath "$PSScriptRoot\build\$($package.Name)-$($package.Version)-source.zip").Hash
+    (Get-FileHash -LiteralPath "$extenderBuild\$($package.Name)-$($package.Version)-source.zip").Hash
 }
 if ($archives[0] -ne $archives[1]) { throw 'The source archives differ. Build both DLLs from the same source.' }
 if (!$Check) {
@@ -30,7 +30,7 @@ if (!$Check) {
 foreach ($package in $core,$demo) {
     $file = "$($package.Name).dll"
     $dest = Join-Path $plugins $file
-    $source = Join-Path "$PSScriptRoot\build" $file
+    $source = Join-Path $extenderBuild $file
     $expected = (Get-Content -LiteralPath $package.Manifest -Raw | ConvertFrom-Json).Files."plugins\$file"
     if (!$Check) { Copy-Item -LiteralPath $source -Destination $dest -Force }
     if ((Get-FileHash -LiteralPath $dest).Hash -ne $expected) { throw "Different DLL in $dest" }

@@ -31,7 +31,7 @@ with a native tab skips that action when the game builds the list.
 
 A click runs the callback without selecting a native panel. The plugin owns
 any dialog or panel it opens. The demo shows two independent actions. To test
-them, see [the demo instructions](DEMO.md).
+them, see [the demo instructions](../testing/DEMO.md).
 
 If a sidebar action fails, the tooltip identifies the disabled control.
 The game owns that row until it rebuilds the list. A click there cannot

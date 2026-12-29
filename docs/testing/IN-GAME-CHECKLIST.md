@@ -6,20 +6,20 @@ Write the results in the table at the end. Section 5 has its own table.
 ## 1. Preparation
 Close the game. Use version 1.26.5 of both the extender and the demo.
 If the test build is already installed, start at **Launcher settings** below.
-Use `./prepare_test.ps1 -Check` for a read-only check of the installed files.
+Use `./scripts/prepare_test.ps1 -Check` for a read-only check of the installed files.
 The commands below use the game folder `D:\SteamLibrary\steamapps\common\SovietRepublic`.
 The loader reads both DLLs from `tesmioloader\plugins`. The demo icons come from
 `media_soviet\workshop_wip\9100000042`.
 
 ```powershell
-.\build.ps1
-.\build_demo.ps1
-.\prepare_test.ps1
-.\prepare_test.ps1 -Check
+.\scripts\build.ps1
+.\scripts\build_demo.ps1
+.\scripts\prepare_test.ps1
+.\scripts\prepare_test.ps1 -Check
 ```
 
-Run the commands from the project directory. If you extracted `source.zip`,
-use the [SDK commands](README.md#source-and-license) for the first two steps.
+Run the commands from the project directory. See the [SDK instructions](../../README.md#source-and-license)
+if you use a different header directory.
 The scripts accept `-Sdk`
 and `-VS` for the builds and `-Game` for installation. Use the same build
 for all tests. Keep both build manifests with the results.

@@ -38,7 +38,7 @@ Finish the in-game check of each stage before a stage that depends on it starts.
    They compare `structSize` with `sizeof(Frame)`. Heat Rework builds with the header in this
    repository. After the frame grows, a new Heat Rework build would refuse to draw with an older
    extender. Compare with the end of the last field that the code needs.
-5. Run `./build.ps1` and `./build_demo.ps1`. Record the results as the start state.
+5. Run `./scripts/build.ps1` and `./scripts/build_demo.ps1`. Record the results as the start state.
 
 **Complete when:** the work trees are clean, the tests pass and Heat Rework accepts a 1.15 frame
 after a build with a larger frame.

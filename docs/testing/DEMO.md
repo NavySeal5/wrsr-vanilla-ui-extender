@@ -1,10 +1,10 @@
 # Vanilla UI Extender Demo
 
 Use the [in-game checklist](IN-GAME-CHECKLIST.md) for the installation and the test sequence.
-Run `./build_demo.ps1` with the same `-Sdk` and `-VS` options as `./build.ps1`.
+From the project root, run `./scripts/build_demo.ps1` with the same `-Sdk` and `-VS` options as `./scripts/build.ps1`.
 This builds and tests the demo separately from the extender.
 
-The loader reads both DLLs from `tesmioloader/plugins`. Use `./stage.ps1 -Demo` to put
+The loader reads both DLLs from `tesmioloader/plugins`. Use `./scripts/stage.ps1 -Demo` to put
 the icons in `media_soviet/workshop_wip/9100000042`. No Workshop download is necessary.
 The optional Dam button between 2 and 3 requires a mod that uses the shared
 `dynamic_rivers.dams` section in Plumbing. Without it, expect 2 and 3 together.
@@ -17,7 +17,7 @@ Use [A2](IN-GAME-CHECKLIST.md#a2-icons) to check the icons and their source.
 In a disposable republic, click **B** in the left sidebar and close its dialog.
 Click **A** and close its dialog. Check that Settings, Population statistics and Economy and trade still open.
 
-Check the [seven locations](README.md#extra-buttons). Open each panel in turn.
+Check the [seven locations](../api/README.md#extra-buttons). Open each panel in turn.
 Select E, V, L, O and R in their respective panels.
 Check that the demo text replaces the game controls below the icons.
 Check that every game tab and demo icon stays in the same position.
@@ -138,4 +138,4 @@ Disable Vanilla UI Extender Demo and restart to remove the test buttons.
 Keep the extender enabled for mods that use it. To uninstall the demo, close
 the game and unsubscribe or remove the manual DLL from `tesmioloader/plugins`.
 Keep the development item with its icons and metadata. To update the local test
-installation, build both DLLs and run `./prepare_test.ps1`.
+installation, build both DLLs and run `./scripts/prepare_test.ps1`.

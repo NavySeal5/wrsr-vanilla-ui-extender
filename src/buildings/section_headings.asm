@@ -103,7 +103,7 @@ entryPoint:
     add rsp, 0D0h
     jmp qword ptr [listResume+8*idx]
 ENDM
-include ..\section_sites.inc
+include section_sites.inc
 EXTERN drawBuildingActions:PROC
 EXTERN actionMore:QWORD
 EXTERN actionDone:QWORD

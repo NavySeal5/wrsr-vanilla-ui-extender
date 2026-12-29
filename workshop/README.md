@@ -1,5 +1,6 @@
 # Workshop images for Vanilla UI Extender
 
+See the [Workshop description](WORKSHOP-DESCRIPTION.txt) for the item text.
 The [cover draft](previewimage.png) uses the factory scene from the main menu
 and the toolbar from the construction screenshot. The image tool combined
 the views and added the title. The pop-up shows a selection of icons from
@@ -14,17 +15,17 @@ interface functions. The listed mods supply the examples.
 
 | Capture | Caption |
 | --- | --- |
-| [Main menu](originals/01-main-menu.png) | Vanilla UI Extender Demo adds **UI Extender Demo** above **Quit**. |
-| [Construction](originals/03-construction-menu.png) | HeatingRework adds the heating pipe choices. Vanilla UI Extender Demo adds button **9**. |
-| [Economy and trade](originals/04-economy-and-trade.png) | Vanilla UI Extender Demo adds tab **E**. |
-| [Minimap](originals/05-minimap.png) | Vanilla UI Extender Demo adds button **M** below the resource icons. |
+| [Main menu](screenshots/originals/01-main-menu.png) | Vanilla UI Extender Demo adds **UI Extender Demo** above **Quit**. |
+| [Construction](screenshots/originals/03-construction-menu.png) | HeatingRework adds the heating pipe choices. Vanilla UI Extender Demo adds button **9**. |
+| [Economy and trade](screenshots/originals/04-economy-and-trade.png) | Vanilla UI Extender Demo adds tab **E**. |
+| [Minimap](screenshots/originals/05-minimap.png) | Vanilla UI Extender Demo adds button **M** below the resource icons. |
 
 Keep the original captures. The files in `annotated` contain generated labels.
 Use the loader log and new game captures for the 1.26.5 test record.
 
 ## Captures to replace before publication
 
-Use a disposable republic during [game start A](../IN-GAME-CHECKLIST.md).
+Use a disposable republic during [game start A](../docs/testing/IN-GAME-CHECKLIST.md).
 Keep these three earlier images out of the gallery.
 
 - [ ] **02**. Open **Settings**. Show the demo buttons **S** and **H** under **Other**

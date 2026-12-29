@@ -89,7 +89,7 @@ the next storage block or shared layout supplies the actual Y pointer.
 ## Workers and mechanisms
 
 The `workers` and `mechanisms` anchors use the heading sites in
-[`section_sites.inc`](section_sites.inc). Each hook runs before the game
+[`section_sites.inc`](../../src/buildings/section_sites.inc). Each hook runs before the game
 calculates the title position. The table gives the label references and
 the list calls that identify each path.
 

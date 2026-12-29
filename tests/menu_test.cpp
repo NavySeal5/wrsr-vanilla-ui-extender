@@ -1,4 +1,4 @@
-#include "sidebar.h"
+#include "panels/sidebar.h"
 #include <cassert>
 #include <cstdio>
 using namespace menu;

@@ -8,7 +8,7 @@
 #include <cmath>
 #include "tesmio_api.h"
 #include "version.h"
-#include "places.h"
+#include "panels/places.h"
 #include "demo_load.h"
 
 static menu::Registry registry;

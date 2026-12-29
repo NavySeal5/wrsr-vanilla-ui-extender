@@ -88,7 +88,7 @@ try {
         New-Item -Path (Join-Path $next $subdir) -ItemType Directory | Out-Null
     }
     foreach ($file in $package.Files.Keys) {
-        Copy-Item -LiteralPath (Join-Path "$PSScriptRoot\build" $file) -Destination (Join-Path $next $package.Files[$file])
+        Copy-Item -LiteralPath (Join-Path $extenderBuild $file) -Destination (Join-Path $next $package.Files[$file])
     }
     foreach ($name in $metadata) {
         $source = Join-Path $item $name

@@ -1,8 +1,25 @@
-# Shared by the build and staging scripts. Paths are relative to the build folder.
+# All build and staging scripts use the same project and output directories.
+$extenderRoot = Split-Path -Parent $PSScriptRoot
+$extenderBuild = Join-Path $extenderRoot 'build'
+
+function Resolve-ExtenderSdk([string]$Sdk) {
+    if (!$Sdk) {
+        $Sdk = Join-Path $extenderRoot 'sdk'
+        if (!(Test-Path -LiteralPath "$Sdk\tesmio_api.h" -PathType Leaf)) {
+            $Sdk = Join-Path $extenderRoot '..\earthworks-mod\external\TesmioLoader\src'
+        }
+    }
+    if (!(Test-Path -LiteralPath "$Sdk\tesmio_api.h" -PathType Leaf)) {
+        throw 'Use -Sdk to specify the directory that contains tesmio_api.h.'
+    }
+    # Resolve relative SDK paths before the compiler starts in build.
+    (Get-Item -LiteralPath $Sdk).FullName
+}
+
 function Get-ExtenderPackage([switch]$Demo) {
-    $header = Get-Content -LiteralPath "$PSScriptRoot\version.h" -Raw
+    $header = Get-Content -LiteralPath "$extenderRoot\src\version.h" -Raw
     $version = [regex]::Match($header, '(?m)^#define VUE_VERSION "(\d+\.\d+\.\d+)"\r?$').Groups[1].Value
-    $title = Get-Content -LiteralPath "$PSScriptRoot\README.md" -TotalCount 1
+    $title = Get-Content -LiteralPath "$extenderRoot\README.md" -TotalCount 1
     if (!$version -or $title -cne "# Vanilla UI Extender $version") {
         throw 'The README and version.h must specify the same version.'
     }
@@ -24,14 +41,14 @@ function Get-ExtenderPackage([switch]$Demo) {
         Name = $name
         Version = $version
         Files = $files
-        Manifest = "$PSScriptRoot\build\$name.manifest.json"
+        Manifest = "$extenderBuild\$name.manifest.json"
     }
 }
 
 function Get-ExtenderManifest($Package) {
     $hashes = [ordered]@{}
     foreach ($source in $Package.Files.Keys) {
-        $path = Join-Path "$PSScriptRoot\build" $source
+        $path = Join-Path $extenderBuild $source
         if (!(Test-Path -LiteralPath $path -PathType Leaf) -or !(Get-Item -LiteralPath $path).Length) {
             throw "Missing or empty build file $source"
         }
@@ -48,31 +65,40 @@ function Start-ExtenderBuild([switch]$Demo) {
 }
 
 function New-ExtenderSources($Package,[string]$Sdk) {
-    # Include the same source files in both packages. Exclude local logs and artwork.
+    # Keep the project layout in source.zip. Use explicit paths to exclude local files.
     $sources = @(
-        'LICENSE','INSTALL.txt','README.md','RELEASE-NOTES.md','IN-GAME-CHECKLIST.md','DEMO.md',
-        'BUILDING-LAYOUT.md','CATEGORIES.md','SIDEBAR.md','TOP_BAR.md','DRAWING.md',
-        'build.ps1','build_demo.ps1','demo_icons.ps1','package.ps1','stage.ps1','stage_test.ps1','prepare_test.ps1',
-        'version.h','vanilla_ui_extender_api.h','buildmenu_api.h','plugin.cpp','demo.cpp','demo_load.h',
-        'building_actions.inl','building_sections.inl','callbacks.h','canvas.inl','categories.h','icons.inl',
-        'main_menu.inl','map_layer.inl','menu.h','native_rows.inl','place_hooks.inl','place_tabs.inl','places.h',
-        'problems.inl','section_heading_test.asm','section_headings.asm','section_positions.inl','section_routes.inl',
-        'section_sites.inc','sidebar.h','speed.h','speed.inl','tab_routes.inl','test.cpp','canvas_test.cpp',
-        'demo_test.cpp','icons_test.cpp','map_test.cpp','place_test.cpp','problem_test.cpp','recovery_test.cpp',
-        'section_test.cpp','speed_test.cpp'
+        'LICENSE','README.md','include/vanilla_ui_extender_api.h','include/buildmenu_api.h',
+        'docs/INSTALL.txt','docs/releases/RELEASE-NOTES.md',
+        'docs/testing/IN-GAME-CHECKLIST.md','docs/testing/DEMO.md',
+        'docs/api/README.md','docs/api/BUILDING-LAYOUT.md','docs/api/CATEGORIES.md',
+        'docs/api/SIDEBAR.md','docs/api/TOP_BAR.md','docs/api/DRAWING.md',
+        'scripts/build.ps1','scripts/build_demo.ps1','scripts/package.ps1',
+        'scripts/stage.ps1','scripts/prepare_test.ps1',
+        'demo/demo.cpp','demo/demo_load.h','demo/demo_icons.ps1',
+        'src/plugin.cpp','src/version.h','src/callbacks.h','src/icons.inl','src/problems.inl',
+        'src/construction/categories.h','src/construction/menu.h',
+        'src/buildings/building_actions.inl','src/buildings/building_sections.inl',
+        'src/buildings/section_headings.asm','src/buildings/section_positions.inl',
+        'src/buildings/section_routes.inl','src/buildings/section_sites.inc',
+        'src/drawing/canvas.inl','src/drawing/map_layer.inl',
+        'src/panels/main_menu.inl','src/panels/native_rows.inl','src/panels/place_hooks.inl',
+        'src/panels/place_tabs.inl','src/panels/places.h','src/panels/sidebar.h','src/panels/tab_routes.inl',
+        'src/topbar/speed.h','src/topbar/speed.inl',
+        'tests/menu_test.cpp','tests/canvas_test.cpp','tests/demo_test.cpp','tests/icons_test.cpp',
+        'tests/map_test.cpp','tests/place_test.cpp','tests/problem_test.cpp','tests/recovery_test.cpp',
+        'tests/section_heading_test.asm','tests/section_test.cpp','tests/speed_test.cpp','tests/stage_test.ps1'
     )
-    $build = Join-Path $PSScriptRoot 'build'
-    foreach ($file in 'LICENSE','INSTALL.txt') {
-        Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $build -Force
+    foreach ($file in 'LICENSE','docs/INSTALL.txt') {
+        Copy-Item -LiteralPath (Join-Path $extenderRoot $file) -Destination $extenderBuild -Force
     }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $out = Join-Path $build "$($Package.Name)-$($Package.Version)-source.zip"
+    $out = Join-Path $extenderBuild "$($Package.Name)-$($Package.Version)-source.zip"
     $stream = [IO.File]::Open($out,'Create','Write','None')
     try {
         $zip = [IO.Compression.ZipArchive]::new($stream,[IO.Compression.ZipArchiveMode]::Create)
         try {
             foreach ($file in $sources) {
-                [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,(Join-Path $PSScriptRoot $file),$file)
+                [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,(Join-Path $extenderRoot $file),$file)
             }
             # Bundle only the unmodified header of the documented SDK revision.
             $header = Join-Path $Sdk 'tesmio_api.h'

@@ -1,5 +1,5 @@
 #pragma once
-#include "menu.h"
+#include "construction/menu.h"
 
 namespace menu {
 constexpr int sidebarBase=titleBase+0x200;

@@ -4,7 +4,8 @@
 The game installation and both local Workshop items contain the tested files.
 No upload or Git tag was made.
 
-Test date 2026-12-29. The source includes local changes to revision `b700efc`.
+Test date 2026-12-29. The installed build uses the source from
+[`140b24b`](https://github.com/NavySeal5/wrsr-vanilla-ui-extender/commit/140b24b585a77a08a1da63ef93c0b42c1f366325).
 Use the archive hash below to identify the exact source. See the [original
 review](RELEASE-REVIEW.md) and [release notes](RELEASE-NOTES.md).
 
@@ -50,11 +51,24 @@ This includes 71 building sites and 69 associated calls.
   from the archive passed the same 119 checks. Only the two build timestamps
   in each DLL differed from the installed build.
 - The local build logs and file lists are in `build/checks-1.26.5`.
-  Run `./prepare_test.ps1 -Check` to check the installation again.
+  Run `./scripts/prepare_test.ps1 -Check` to check the installation again.
+
+## Checks after the repository change
+
+The file hashes above apply to the original installation. The reorganized
+source archive contains 59 files, including the separate API guide.
+A clean checkout and the extracted archive each passed all 119 checks.
+Both rebuilt DLLs matched the installed DLLs after exclusion of the build
+timestamps. The two public headers kept their original contents.
+
+The installation script passed in a separate test directory. Both dependent
+mods found the headers in `include/` with new and existing CMake settings.
+Four Heating Rework integration tests and three Modular Building Framework
+integration tests passed.
 
 ## Open game tests
 
-Start at [Launcher settings](IN-GAME-CHECKLIST.md#launcher-settings).
+Start at [Launcher settings](../testing/IN-GAME-CHECKLIST.md#launcher-settings).
 The extender is on. The demo and Vehicle Production Manager are off.
 MoveNode is on. The old BuildMenu DLLs are absent.
 
@@ -62,4 +76,4 @@ Use two disposable republics. Check that the game saves and loads them.
 Keep the log for each start. Test different load orders, the top bar below
 1900 UI units, direct loads and frame times. Record the active DLC.
 Complete the separate installation tests before publication. Replace the
-[three gallery captures](screenshots/README.md) during a game session.
+[three gallery captures](../../workshop/README.md) during a game session.

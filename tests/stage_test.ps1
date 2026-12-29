@@ -1,10 +1,11 @@
 # Run the staging script on small test files under build.
 $ErrorActionPreference='Stop'
-$build = (Get-Item -LiteralPath "$PSScriptRoot\build").FullName
+$checkout = Split-Path -Parent $PSScriptRoot
+$build = (Get-Item -LiteralPath "$checkout\build").FullName
 $suite = Join-Path $build ('stage-test-' + [guid]::NewGuid().ToString('N'))
 $game = Join-Path $suite 'game'
 $wip = Join-Path $game 'media_soviet\workshop_wip'
-$stage = Join-Path $suite 'stage.ps1'
+$stage = Join-Path $suite 'scripts\stage.ps1'
 $sample = Join-Path $wip '9100000042'
 function Assert-StageRejected([scriptblock]$Operation,[string]$Expected) {
     try { & $Operation | Out-Null }
@@ -24,10 +25,11 @@ function Get-TestItemFiles([string]$Folder) {
 New-Item -ItemType Directory -Path $suite | Out-Null
 try {
     New-Item -ItemType Directory -Path $wip,"$suite\build\editor","$suite\build\gui" -Force | Out-Null
-    foreach ($name in 'package.ps1','stage.ps1','README.md','version.h') {
-        Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $suite
+    New-Item -ItemType Directory -Path "$suite\scripts","$suite\src" | Out-Null
+    foreach ($name in 'scripts\package.ps1','scripts\stage.ps1','README.md','src\version.h') {
+        Copy-Item -LiteralPath (Join-Path $checkout $name) -Destination (Join-Path $suite $name)
     }
-    . "$suite\package.ps1"
+    . "$suite\scripts\package.ps1"
     foreach ($demo in $false,$true) {
         $spec = Start-ExtenderBuild -Demo:$demo
         foreach ($path in $spec.Files.Keys) {

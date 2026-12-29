@@ -2,7 +2,7 @@
 
 Local test build for Workers & Resources 1.2.0.9, Steam build 26953348.
 The development installation uses TesmioLoader 0.4.6 with API 4.
-Use a disposable republic for the [in-game tests](IN-GAME-CHECKLIST.md).
+Use a disposable republic for the [in-game tests](../testing/IN-GAME-CHECKLIST.md).
 
 ## Changes for players
 
@@ -27,8 +27,8 @@ in the same frame. A menu rebuild cancels a queued click. Direct buttons can
 show active icons. Use `registerRepublicReset` to clear temporary data.
 The old satiety panel registration returns 0.
 
-Each local item contains the [GPL version 3 license](LICENSE), [installation
-instructions](INSTALL.txt) and a source archive. See the [build instructions](README.md#source-and-license).
+Each local item contains the [GPL version 3 license](../../LICENSE), [installation
+instructions](../INSTALL.txt) and a source archive. See the [build instructions](../../README.md#source-and-license).
 The build scripts verify the packages against the tested files.
 
 ## Checks in the game
