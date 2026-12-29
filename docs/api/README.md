@@ -1,5 +1,10 @@
 # Vanilla UI Extender API
 
+Start with the [first plugin](../examples/FIRST-PLUGIN.md) to add a main menu
+entry. Use the same plugin to try [construction choices](../examples/CONSTRUCTION.md),
+a [panel tab](../examples/PANEL-TAB.md), a [building section](../examples/BUILDING-SECTION.md)
+or a [map layer](../examples/MAP-LAYER.md).
+
 Use the [public header](../../include/vanilla_ui_extender_api.h) and the
 [demo plugin](../../demo/demo.cpp) together. See the [build instructions](../../README.md#source-and-license)
 for the SDK and the [demo guide](../testing/DEMO.md) for in-game checks.

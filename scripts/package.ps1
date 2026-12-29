@@ -72,6 +72,8 @@ function New-ExtenderSources($Package,[string]$Sdk) {
         'docs/testing/IN-GAME-CHECKLIST.md','docs/testing/DEMO.md',
         'docs/api/README.md','docs/api/BUILDING-LAYOUT.md','docs/api/CATEGORIES.md',
         'docs/api/SIDEBAR.md','docs/api/TOP_BAR.md','docs/api/DRAWING.md',
+        'docs/examples/FIRST-PLUGIN.md','docs/examples/CONSTRUCTION.md',
+        'docs/examples/PANEL-TAB.md','docs/examples/BUILDING-SECTION.md','docs/examples/MAP-LAYER.md',
         'scripts/build.ps1','scripts/build_demo.ps1','scripts/package.ps1',
         'scripts/stage.ps1','scripts/prepare_test.ps1',
         'demo/demo.cpp','demo/demo_load.h','demo/demo_icons.ps1',
