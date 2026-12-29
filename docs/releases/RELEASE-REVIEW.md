@@ -6,7 +6,7 @@
 
 **Hold the public release.** Both local Workshop items contain old DLLs. The staging script can accept an incomplete package. In simulated tests, the extender hid a native construction button when both replacement icons were missing. A Settings click also ran a different action from the one in the tooltip.
 
-Review date 2026-12-29. Source revision `b700efc` on `main`. All line numbers refer to this revision.
+Review date 2026-12-29. Source revision `aed8a0b` on `main`. All line numbers refer to this revision.
 
 | Priority | Work before publication |
 | --- | --- |
@@ -29,7 +29,7 @@ I reviewed the extender, its public and legacy headers, the demo, the assembly c
 | `9100000040` | `VanillaUIExtender.dll` | 1.25.1 | 1.26.4 |
 | `9100000042` | `VanillaUIExtenderDemo.dll` | 1.25.1 | 1.26.4 |
 
-Each item DLL contains one standalone version string. Both match the version in revision `505e546` and lack `1.26.4`. Both configuration files still have the local item numbers, owner 0, visibility 2 and the short default description. Neither folder has a preview image. This inspection establishes the local state only.
+Each item DLL contains one standalone version string. Both match the version in revision `4ea2c07` and lack `1.26.4`. Both configuration files still have the local item numbers, owner 0, visibility 2 and the short default description. Neither folder has a preview image. This inspection establishes the local state only.
 
 **Acceptance test.** Confirm the destination and metadata of each item. Build once. Stage each selected item from that build. Compare the full SHA-256 of each tested DLL with its staged copy. Check every required PNG. Keep the results with the commit ID and loader log. Repeat the comparison after any change.
 

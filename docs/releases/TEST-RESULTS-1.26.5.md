@@ -5,7 +5,7 @@ The game installation and both local Workshop items contain the tested files.
 No upload or Git tag was made.
 
 Test date 2026-12-29. The installed build uses the source from
-[`140b24b`](https://github.com/NavySeal5/wrsr-vanilla-ui-extender/commit/140b24b585a77a08a1da63ef93c0b42c1f366325).
+[`bec23e3`](https://github.com/NavySeal5/wrsr-vanilla-ui-extender/commit/bec23e36e2aaf52d5c5b3c560ae8022333a3689d).
 Use the archive hash below to identify the exact source. See the [original
 review](RELEASE-REVIEW.md) and [release notes](RELEASE-NOTES.md).
 
