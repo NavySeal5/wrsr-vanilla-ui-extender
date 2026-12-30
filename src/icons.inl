@@ -11,20 +11,26 @@
 // For a file on a different drive it clears the prefix for this one load. The game does the
 // same when it loads a file from its open file dialog.
 namespace icons {
-constexpr int limit=512,idLimit=256;
+constexpr int idLimit=256;
 constexpr size_t nameSize=128;  // The game keeps a texture name in a buffer of 0x90 bytes.
 constexpr size_t pathLimit=250; // Load2DFromFile keeps 265 bytes of the path.
 constexpr const char* loadSymbol="?Load2DFromFile@C3DAPI_D3D11_TEXTURE@@UEAAHPEBDHHIW4_C3DFORMAT@@@Z";
 enum Result {Ready,Missing,Unavailable};
 struct Entry {
-    char name[nameSize];   // The name that the game asks for.
     char source[nameSize]; // The requested path relative to media_soviet.
     wchar_t wide[260];     // The full path of a file in a Workshop item. Empty for a game icon.
     char file[260];
     std::atomic<bool> failed{false};
 };
-Entry entries[limit];
-std::atomic<int> count{0}; // Entries are only appended.
+// The engine can load an icon while a mod registers more paths. Map entries
+// keep their addresses. Never remove one or hold the lock in an engine call.
+std::map<std::string,Entry,std::less<>> entries;
+std::shared_mutex entryMutex;
+Entry* findEntry(const char* name){
+    std::shared_lock lock(entryMutex);
+    auto it=entries.find(name);
+    return it==entries.end()?nullptr:&it->second;
+}
 struct Id {char id[64];char path[nameSize];bool used;};
 Id ids[idLimit];
 int idCount;
@@ -246,9 +252,7 @@ int loadAbsolute(void* texture,const char* file,int width,int height,unsigned le
 }
 bool loaded(int result){return result==0||result==3;}
 int load(void* texture,const char* path,int width,int height,unsigned levels,int format){
-    Entry* entry=nullptr;
-    const int n=count.load(std::memory_order_acquire);
-    for(int i=0;path&&i<n;++i)if(!strcmp(entries[i].name,path)){entry=entries+i;break;}
+    auto entry=path?findEntry(path):nullptr;
     if(!entry)return previous(texture,path,width,height,levels,format);
     // A thrown exception can skip the return code. Leave the failure set in that case.
     entry->failed=true;
@@ -273,7 +277,7 @@ int load(void* texture,const char* path,int width,int height,unsigned levels,int
     // 3: the game already has this image, for example from registerTexture. It uses it again.
     entry->failed=!loaded(result);
     if(!loaded(result))host->log("Vanilla UI Extender cannot load %s for %s (result %d)",
-                        entry->wide[0]?entry->file:entry->source,entry->name,result);
+                        entry->wide[0]?entry->file:entry->source,path,result);
     return result;
 }
 bool install(){
@@ -300,17 +304,15 @@ bool hooked(){
     return hookState>0;
 }
 // Make the game load the file at path when it asks for name.
-Result resolve(const char* name,const char* path,bool recheck=false){
+Result resolve(const char* name,const char* path,bool recheck=false)try{
     if(!name||strnlen(name,nameSize)>=nameSize)return Missing;
-    const int n=count.load(std::memory_order_relaxed);
-    for(int i=0;i<n;++i)if(!strcmp(entries[i].name,name)){
+    if(auto entry=findEntry(name)){
         if(recheck){
-            const auto& e=entries[i];
-            if(e.failed||strcmp(e.source,path))return Missing;
-            if(e.wide[0])return isFile(e.wide)?Ready:Missing;
+            if(entry->failed||strcmp(entry->source,path))return Missing;
+            if(entry->wide[0])return isFile(entry->wide)?Ready:Missing;
         }
-        if(path&&strcmp(entries[i].source,path))
-            host->log("Vanilla UI Extender %s already uses %s, not %s",name,entries[i].source,path);
+        if(path&&strcmp(entry->source,path))
+            host->log("Vanilla UI Extender %s already uses %s, not %s",name,entry->source,path);
         return Ready;
     }
     if(!validPath(path)){
@@ -323,25 +325,26 @@ Result resolve(const char* name,const char* path,bool recheck=false){
     if(found.native&&!strcmp(name,path))return Ready; // The game finds it.
     // A rebuild can reuse an existing texture hook, but must never install one.
     if(recheck&&hookState!=1)return Missing;
-    if(n==limit){
-        host->log("Vanilla UI Extender icon table is full. Skipped %s",name);
-        return Unavailable;
-    }
     if(!hooked())return Unavailable;
-    auto& e=entries[n];
-    e.failed=false;
-    strcpy_s(e.name,name);
-    strcpy_s(e.source,path);
-    e.wide[0]=0;e.file[0]=0;
-    if(!found.native){
-        std::string ansi;
-        narrow(found.file,ansi);
-        wcscpy_s(e.wide,found.file.c_str());
+    std::string ansi;
+    if(!found.native&&!narrow(found.file,ansi))return Missing;
+    {
+        std::unique_lock lock(entryMutex);
+        auto [it,added]=entries.try_emplace(name);
+        if(!added)return Ready;
+        auto& e=it->second;
+        strcpy_s(e.source,path);
+        wcscpy_s(e.wide,found.native?L"":found.file.c_str());
         strcpy_s(e.file,ansi.c_str());
-        if(verboseLogging)host->log("Vanilla UI Extender icon %s is %s",name,printable(found.file).c_str());
-    }else if(verboseLogging)host->log("Vanilla UI Extender icon %s is the game file %s",name,path);
-    count.store(n+1,std::memory_order_release);
+    }
+    if(verboseLogging){
+        if(found.native)host->log("Vanilla UI Extender icon %s is the game file %s",name,path);
+        else host->log("Vanilla UI Extender icon %s is %s",name,ansi.c_str());
+    }
     return Ready;
+}catch(const std::bad_alloc&){
+    host->log("Vanilla UI Extender has insufficient memory for icon %s",name);
+    return Unavailable;
 }
 bool replacementReady(const char* path){
     return validPath(path)&&resolve(path,path,true)==Ready;

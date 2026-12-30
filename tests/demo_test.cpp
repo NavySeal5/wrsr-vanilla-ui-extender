@@ -422,7 +422,7 @@ static void startDemo(TsmPluginStartFn start,bool oldApi,const TsmVanillaUIExten
     assert(bool(resetMap)==!legacy);
 }
 static void testLegacy(){
-    assert(registry.count==12&&registry.used==5&&registry.customCount==1);
+    assert(registry.buttons.size()==12&&registry.choices.size()==5&&registry.customCount==1);
     assert(!strcmp(sections[0].id,"vue_demo.plant")&&!strcmp(sections[1].id,"vue_demo.details"));
     assert(sections[0].visible&&!sections[1].visible&&sections[0].order>sections[1].order);
     for(int i=0;i<VUE_PLACE_COUNT;++i){
@@ -507,10 +507,9 @@ static void testPlaces(){
 }
 static std::vector<std::string> menuOrder(){
     registry.seal();
-    assert(registry.count==13&&registry.used==5&&registry.customCount==1);
+    assert(registry.buttons.size()==13&&registry.choices.size()==5&&registry.customCount==1);
     std::vector<std::string> order;
-    for(int i=0;i<registry.count;++i){
-        const auto& button=registry.buttons[i];
+    for(const auto& button:registry.buttons){
         order.emplace_back(button.tool.name);
         for(int j=0;j<button.choiceCount;++j)
             order.emplace_back(registry.choices[button.firstChoice+j].tool.name);
@@ -524,8 +523,7 @@ static void testMenu(const char* damId){
     assert(!wcscmp(registry.custom[0].title,L"Vanilla UI Extender Demo"));
     checkIcon("editor/bottomtab_vue_demo.png");
     bool seen[13]{};
-    for(int i=0;i<registry.count;++i){
-        auto& b=registry.buttons[i];
+    for(auto& b:registry.buttons){
         if(!strcmp(b.tool.name,damId)){assert(custom==2);continue;}
         int number=0;
         assert(sscanf_s(b.tool.name,"vue_demo_%d",&number)==1);
@@ -574,7 +572,7 @@ int main(){
     h.structSize=sizeof(h);h.apiVersion=4;h.log=logLine;h.consume=consume;
     TsmPluginInfo info{};
     assert(!init(&h,&info)&&!strcmp(info.name,"Vanilla UI Extender Demo")&&!strcmp(info.version,VUE_VERSION));
-    assert(!start()&&registry.count==0&&sidebar.count==0);
+    assert(!start()&&registry.buttons.empty()&&sidebar.count==0);
     available=true;
     TsmVanillaUIExtenderItem dam{sizeof(dam),"dynamic_rivers_dam","water","dynamic_rivers.dams",
         L"Dams","gui/dynamic_rivers_dam.png",100,10,[](void*){},nullptr};
@@ -586,9 +584,9 @@ int main(){
         startDemo(start,false,&other);
         assert(logged.find(std::string("rejected item ")+key)!=std::string::npos);
         assert(!registry.buttons[0].choiceCount&&registry.buttons[0].click==other.onClick);
-        assert(registry.used==(!strcmp(key,"vue_demo_10")?2:3));
+        assert(registry.choices.size()==(!strcmp(key,"vue_demo_10")?2u:3u));
         startDemo(start,false);
-        assert(!registry.add(&other)&&registry.used==5);
+        assert(!registry.add(&other)&&registry.choices.size()==5);
     }
     puts("PASS duplicate parent IDs keep the first mod's button and choices in either order");
 

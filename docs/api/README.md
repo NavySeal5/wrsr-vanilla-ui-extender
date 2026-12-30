@@ -170,7 +170,11 @@ the menu or the player leaves the republic first, the extender cancels the click
 If the action fails, the extender restores the previous native tool in the same
 menu. A new menu, another open group or a newer selection takes priority.
 Keep the callback and context valid until exit. Queue work and return immediately.
-Register only during startup. The limit is 64 custom buttons and 128 total items per category.
+Register only during startup. From version 1.26.6, the extender allocates
+space for construction buttons as needed. There is no shared button limit.
+Each category can have up to 128 items, including the original game buttons.
+The extender checks this total before it hides any game buttons. If the total
+exceeds 128, it skips the additions to that category and logs the problem.
 
 Test in a disposable republic. Check Water and Sewage, click each custom button,
 then reload and check for duplicates. Test both plugin load orders. Other plugins
@@ -319,7 +323,7 @@ Use a title of 1 to 127 UTF-16 units. Plugins can share the same category
 if the key and title agree. Each plugin must use registerCategoryItem for its
 buttons in that category. New categories follow the standard construction
 categories in key order. The editor entry stays last. The service accepts
-up to 16 new categories within the limit of 64 plugin buttons. Test the toolbar
+up to 16 new categories with up to 128 buttons each. Test the toolbar
 at the intended resolution and interface scale.
 
 The native category builder uses 0x90FD0, 0xA6160 and 0x91010 to create, append
@@ -354,13 +358,16 @@ if (api && api->structSize >= offsetof(TsmVanillaUIExtenderApi, registerChoices)
 }
 ```
 
-Supply at least two choices in display order. The game opens the hover panel
-only for lists with more than one choice. The parent stays at level 2.
-Only its choices run callbacks when the group registration succeeds.
-Use unique IDs across all buttons and choices. The service copies IDs and
-icon paths. Keep callbacks and contexts available until exit. The limit
-is 128 choices across all groups. No further nesting is available.
+Supply 2 to 128 choices per button in display order. Starting with version
+1.26.6, the extender allocates space for choices and icon paths as needed.
+Earlier versions share 128 choices across all mods. Choices do not count
+as buttons or category items.
+
 Call `registerChoices` only if your own parent registration succeeded.
+The parent stays at level 2. If registration succeeds, only its choices run
+callbacks. You cannot add choices to a choice. Use unique IDs across all
+buttons and choices. The service copies IDs and icon paths. Keep callbacks
+and contexts available until exit.
 
 The game binds the first choice at RVA 0x54DF0. The native builder adds
 tool pointers with 0x20C00. The draw loop checks the list length at 0x9BB01.

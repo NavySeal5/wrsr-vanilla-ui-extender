@@ -174,6 +174,8 @@ typedef struct TsmVanillaUIExtenderApi {
     unsigned structSize;
     // Since 1.26.4, construction buttons and choices run onClick after the
     // full menu draw in the same frame. A rebuild or exit cancels queued clicks.
+    // Since 1.26.6, construction buttons have no shared limit. Each category
+    // can have up to 128 items, including the original game buttons.
     int (*registerItem)(const TsmVanillaUIExtenderItem*);
     // Since 1.1. Check structSize first. Position is a zero-based gap in
     // the original section. -1 appends. Only itemOrder orders ties.
@@ -186,6 +188,7 @@ typedef struct TsmVanillaUIExtenderApi {
     // Since 1.3. Check structSize before use.
     int (*registerSidebarAction)(const TsmSidebarAction*);
     // Since 1.4. Attach once after registering the level 2 button.
+    // Since 1.26.6, each button accepts 2 to 128 choices. Groups share no choice limit.
     // The array specifies display order. A successful call replaces the
     // direct action with a group. The parent is absent from level 3.
     int (*registerChoices)(const char* parentId,const TsmVanillaUIExtenderChoice* choices,unsigned count);

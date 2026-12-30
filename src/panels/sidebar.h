@@ -2,7 +2,6 @@
 #include "construction/menu.h"
 
 namespace menu {
-constexpr int sidebarBase=titleBase+0x200;
 struct Tab {
     unsigned char flags;
     char key[64];

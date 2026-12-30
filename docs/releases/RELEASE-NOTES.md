@@ -1,10 +1,23 @@
-# Vanilla UI Extender 1.26.5
+# Vanilla UI Extender 1.26.6
 
 Local test build for Workers & Resources 1.2.0.9, Steam build 26953348.
 The development installation uses TesmioLoader 0.4.6 with API 4.
 Use a disposable republic for the [in-game tests](../testing/IN-GAME-CHECKLIST.md).
 
 ## Changes for players
+
+- Mods can now add more than 64 construction buttons and more than 128
+  choices across the construction menu.
+
+## Changes for mod authors
+
+The extender allocates space for construction buttons, choices and icon paths
+as mods register them. Each category can have up to 128 items, including
+game buttons. Each button can have up to 128 choices.
+The service stays at `Tesmio.BuildMenu` version 1. Existing plugins need
+no changes. See [choice groups](../api/README.md#three-construction-menu-levels).
+
+## Changes in 1.26.5
 
 - Native construction buttons stay available if a replacement icon is missing.
 - Adjacent Settings buttons use the same target for the tooltip, highlight and click.
@@ -17,7 +30,7 @@ Use a disposable republic for the [in-game tests](../testing/IN-GAME-CHECKLIST.m
 - The optional demo has **S** and **H** buttons in Settings. It leaves another
   mod's button intact if both mods request the same ID.
 
-## Changes for mod authors
+### Changes for mod authors
 
 The service stays at `Tesmio.BuildMenu` version 1. Existing API slots and
 structure sizes have not changed. Failed icon searches leave room for other mods.

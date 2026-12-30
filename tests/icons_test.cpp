@@ -79,7 +79,7 @@ void setSlot(void* target){
     CHECK(VirtualProtect(page,8,PAGE_READONLY,&old));
 }
 void reset(){
-    icons::count=0;icons::idCount=0;icons::hookState=0;
+    icons::entries.clear();icons::idCount=0;icons::hookState=0;
     icons::scanned=false;icons::subscribed.clear();icons::unpublished.clear();
     icons::getPrefix=fakePrefix;icons::setPrefix=fakeSetPrefix;
     prefix="media_soviet/";prefixes.clear();logged.clear();
@@ -178,9 +178,9 @@ void testRedirect(){
     reset();
     CHECK(icons::resolve("editor/c.png","editor/c.png")==icons::Ready);
     CHECK(icons::resolve("editor/none.png","editor/none.png")==icons::Missing);
-    CHECK(!icons::hookState&&!icons::count&&hooked()==reinterpret_cast<void*>(fakeLoad));
+    CHECK(!icons::hookState&&icons::entries.empty()&&hooked()==reinterpret_cast<void*>(fakeLoad));
     CHECK(icons::resolve("editor/a.png","editor/a.png")==icons::Ready);
-    CHECK(icons::hookState==1&&icons::count==1&&hooked()!=reinterpret_cast<void*>(fakeLoad));
+    CHECK(icons::hookState==1&&icons::entries.size()==1&&hooked()!=reinterpret_cast<void*>(fakeLoad));
     CHECK(protection()==PAGE_READONLY&&!said("chains to"));
     const void* detour=hooked();
     CHECK(icons::resolve("editor/b.png","editor/b.png")==icons::Ready&&hooked()==detour);
@@ -248,7 +248,7 @@ void testChain(){
     CHECK(icons::resolve("editor/b.png","editor/b.png")==icons::Unavailable);
     CHECK(icons::hookState<0);
     CHECK(!iconReady("a",L"maintab"));
-    CHECK(hooked()==&data&&problems::count==1&&!icons::count);
+    CHECK(hooked()==&data&&problems::count==1&&icons::entries.empty());
     CHECK(icons::resolve("editor/c.png","editor/c.png")==icons::Ready); // Needs no hook.
     puts("PASS unavailable hook fails only icons that need it and reports one problem");
 }
@@ -274,22 +274,22 @@ void testChoices(){
         CHECK(!useIcon(id,"editor/speed_fast.png"));
     CHECK(!useIcon("pick","editor\\speed_fast.png")&&!useIcon("pick","editor/none.png"));
     CHECK(!icons::idCount&&!icons::hookState);
-    CHECK(useIcon("pick","editor/speed_fast.png")&&!icons::hookState&&!icons::count);
+    CHECK(useIcon("pick","editor/speed_fast.png")&&!icons::hookState&&icons::entries.empty());
     CHECK(useIcon("pick","editor/pick.png")&&useIcon("pick","editor/speed_fast.png"));
     CHECK(!useIcon("pick","editor/none.png")); // Keeps the last choice.
-    CHECK(iconReady("pick",L"maintab")&&icons::count==1);
+    CHECK(iconReady("pick",L"maintab")&&icons::entries.size()==1);
     CHECK(load("editor/maintab_pick.png")==0&&call.path=="editor/speed_fast.png"&&prefixes.empty());
     logged.clear();
     CHECK(!useIcon("pick","editor/pick.png")&&said("late"));
-    CHECK(iconReady("pick",L"maintab")&&icons::count==1);
+    CHECK(iconReady("pick",L"maintab")&&icons::entries.size()==1);
     puts("PASS game icon through useIcon, replaced choice, invalid and late calls");
 
     CHECK(useIcon("category","editor/pick.png")&&iconReady("category",L"bottomtab"));
     CHECK(load("editor/bottomtab_category.png")==0&&opens(call.path,subscribedFile(L"20",L"pick.png")));
     CHECK(iconReady("own",L"maintab")&&load("editor/maintab_own.png")==0);
     CHECK(opens(call.path,wipFile(L"9100000001",L"maintab_own.png")));
-    const int entries=icons::count;
-    CHECK(iconReady("plain",L"maintab")&&icons::count==entries); // A game file needs no redirect.
+    const auto entries=icons::entries.size();
+    CHECK(iconReady("plain",L"maintab")&&icons::entries.size()==entries); // A game file needs no redirect.
     CHECK(!iconReady("absent",L"maintab"));
     CHECK(useIcon("absent","editor/pick.png")&&iconReady("absent",L"maintab")); // A retry is possible.
     puts("PASS button and category icons from mods, the game and a retry");
@@ -302,9 +302,9 @@ void testChoices(){
     TsmVanillaUIExtenderChoice options[]={{"x","editor/a.png",[](void*){},nullptr},
                                           {"y","editor/b.png",[](void*){},nullptr}};
     auto push=+[](List*,Tool* const*){};
-    CHECK(r.attach("one",options,2,push)&&r.used==2);
+    CHECK(r.attach("one",options,2,push)&&r.choices.size()==2);
     r.detach("one");
-    CHECK(!r.used&&!r.buttons[0].choiceCount&&r.attach("one",options,2,push));
+    CHECK(r.choices.empty()&&!r.buttons[0].choiceCount&&r.attach("one",options,2,push));
     CHECK(sizeof api==api.structSize&&api.useIcon==useIcon);
     puts("PASS icon path limit, removed choices and the new API entry");
 }
@@ -318,7 +318,7 @@ void testFailedIds(){
         char id[64];sprintf_s(id,"missing_%d",i);
         CHECK(!iconReady(id,L"maintab"));
     }
-    CHECK(icons::idCount==1&&!icons::count);
+    CHECK(icons::idCount==1&&icons::entries.empty());
     write(gameFile(L"working.png"));
     CHECK(iconReady("keep",L"maintab")&&api.useIcon("another_mod","editor/working.png"));
     for(int i=2;i<icons::idLimit;++i){
@@ -329,6 +329,70 @@ void testFailedIds(){
     CHECK(!api.useIcon("full","editor/working.png")&&said("icon ID table is full"));
     CHECK(iconReady("another_mod",L"maintab")&&icons::idCount==icons::idLimit);
     puts("PASS failed icon registrations preserve the prior choice and leave ID slots for other mods");
+}
+void testLargeChoiceSets(){
+    reset();
+    registry={};
+    // Simulate the game bindings that registerChoices checks at startup.
+    auto base=host->exeBase;
+    memcpy(base+0x20c00,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x48\x8b\x41\x08\x48\x8b\xfa\x48\x8b\xd9",20);
+    memcpy(base+0x55464,"\xe8\x97\xb7\xfc\xff",5);
+    memcpy(base+0x9bf50,"\xe8\x4b\x56\x30\x00",5);
+    memcpy(base+0x9bfdd,"\xe8\xbe\x55\x30\x00",5);
+    int hits[1026]{};
+    auto click=[](void* data){++*static_cast<int*>(data);};
+    auto addGroup=[&](const char* parent,unsigned n){
+        TsmVanillaUIExtenderItem item{sizeof(item),parent,"roads","tools",L"Tools","editor/a.png",
+                                     0,-int(registry.buttons.size()),[](void*){},nullptr};
+        CHECK(registry.add(&item));
+        const auto first=registry.choices.size();
+        char ids[128][32],paths[128][64];
+        TsmVanillaUIExtenderChoice choices[128];
+        CHECK(n<=std::size(choices)&&first+n<=std::size(hits));
+        for(unsigned i=0;i<n;++i){
+            sprintf_s(ids[i],"option_%zu",first+i);
+            sprintf_s(paths[i],"editor/%s.png",ids[i]);
+            auto file=icons::widen(ids[i])+L".png";
+            write(subscribedFile(L"20",file.c_str()));
+            choices[i]={ids[i],paths[i],click,hits+first+i};
+        }
+        if(first==128){
+            // A failed icon check must leave the parent and earlier groups intact.
+            choices[n-1].icon="../bad.png";
+            CHECK(!api.registerChoices(parent,choices,n));
+            CHECK(registry.choices.size()==first&&!registry.buttons.back().choiceCount);
+            CHECK(icons::entries.size()==first);
+            choices[n-1].icon=paths[n-1];
+        }
+        CHECK(api.registerChoices(parent,choices,n));
+        CHECK(registry.choices.size()==first+n&&icons::entries.size()==first+n);
+    };
+    // Model 110 choices across nine buttons, then register other mods.
+    for(int i=0;i<9;++i)addGroup(("splitter_"+std::to_string(i)).c_str(),i==8?14:12);
+    CHECK(registry.choices.size()==110);
+    addGroup("other",18);
+    for(int i=0;i<7;++i)addGroup(("more_"+std::to_string(i)).c_str(),128);
+    CHECK(registry.choices.size()==1024);
+    addGroup("last",2);
+    CHECK(registry.setColumns("other",6)&&registry.setRemember("last"));
+    registry.beginMenu();
+    CHECK(registry.groupRows(&registry.choices[127].tool,18)==3);
+    CHECK(registry.placedChoice(&registry.choices[110].tool,&registry.choices[127].tool,true)==&registry.choices[122].tool);
+    for(int i:{0,109,110,127,128,511,512,1023,1024,1025}){
+        auto& tool=registry.choices[i].tool;
+        auto name=L"option_"+std::to_wstring(i)+L".png";
+        CHECK(load(tool.icon)==0&&opens(call.path,subscribedFile(L"20",name.c_str())));
+        Tool* selected=&tool;
+        CHECK(!registry.dispatch(&tool,selected,true,true)&&!selected&&!hits[i]);
+        registry.finishClick(selected);
+        CHECK(hits[i]==1);
+        tool.texture=&registry;
+    }
+    auto last=&registry.choices.back();
+    CHECK(registry.buttons[0].remembered==last);
+    registry.beginMenu();
+    CHECK(&registry.choices.back()==last&&!last->tool.texture&&!registry.buttons[0].remembered);
+    puts("PASS 110 choices on nine buttons, other mods up to 1026 distinct icons, rollback, clicks and reload");
 }
 void testReplacementIcons(){
     reset();
@@ -509,6 +573,7 @@ int main(){
     testPaths();
     testSetting();
     testCallbackFaults();
+    testLargeChoiceSets();
     SetCurrentDirectoryW(file);
     remove(root);
 }

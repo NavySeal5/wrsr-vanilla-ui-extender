@@ -6,6 +6,7 @@ void nativeTests();
 void categoryTests();
 void sidebarTests();
 void choiceTests();
+void fullChoiceTests();
 void columnTests();
 void hideTests();
 void rememberTests();
@@ -50,6 +51,7 @@ int main(){
     hideTests();
     rememberTests();
     choiceTests();
+    fullChoiceTests();
     sidebarTests();
     nativeTests();
     categoryTests();
@@ -346,7 +348,7 @@ void choiceTests(){
     assert(!r.attach("group",choices,3,push));
     assert(r.add(&parent));
     assert(!r.attach("group",choices,1,push)&&!r.attach("group",choices,129,push));
-    choices[2].id="second";assert(!r.attach("group",choices,3,push)&&!r.used);
+    choices[2].id="second";assert(!r.attach("group",choices,3,push)&&r.choices.empty());
     choices[2].id="group";assert(!r.attach("group",choices,3,push));
     choices[2].id="third";assert(r.attach("group",choices,3,push));
     id[0]='X';
@@ -355,13 +357,13 @@ void choiceTests(){
     parent.id="direct";parent.itemOrder=1;assert(r.add(&parent));
     for(int pass=0;pass<2;++pass){
         r.beginMenu();
-        for(int i=0;i<r.count;++i){
-            assert(!r.buttons[i].tool.texture);
-            r.buttons[i].tool.texture=&r;
+        for(auto& button:r.buttons){
+            assert(!button.tool.texture);
+            button.tool.texture=&r;
         }
-        for(int i=0;i<r.used;++i){
-            assert(!r.choices[i].tool.texture);
-            r.choices[i].tool.texture=&r;
+        for(auto& child:r.choices){
+            assert(!child.tool.texture);
+            child.tool.texture=&r;
         }
         assert(!strcmp(r.choices[0].tool.icon,"gui/first.png"));
         Item direct{},group{};
@@ -387,6 +389,53 @@ void choiceTests(){
         }
     }
     puts("PASS optional third level, no duplicate parent, ordered choices, direct actions and rebuild");
+}
+void fullChoiceTests(){
+    Registry r;
+    auto click=[](void*){};
+    static Tool* bound[128];
+    auto bind=[](Item* item,Tool* tool,int,int){
+        bound[0]=tool;
+        auto start=reinterpret_cast<uintptr_t>(bound);
+        item->choices={start,start+sizeof(Tool*),start+sizeof bound};
+    };
+    auto push=[](List* list,Tool* const* option){
+        assert(list->end<list->limit);
+        *reinterpret_cast<Tool**>(list->end)=*option;
+        list->end+=sizeof(Tool*);
+    };
+    char name[32],ids[128][32];
+    TsmVanillaUIExtenderItem parent{sizeof(parent),name,"roads","tools",L"Tools","gui/group.png",0,0,click,nullptr};
+    TsmVanillaUIExtenderChoice choices[128];
+    constexpr int groups=65;
+    for(int i=0;i<groups;++i){
+        sprintf_s(name,"group_%d",i);
+        parent.itemOrder=groups-1-i;
+        assert(r.add(&parent));
+        for(int j=0;j<128;++j){
+            sprintf_s(ids[j],"choice_%d_%d",i,j);
+            choices[j]={ids[j],"gui/choice.png",click,nullptr};
+        }
+        if(i==groups-1){
+            choices[127].id="choice_0_0";
+            assert(!r.attach(name,choices,128,push)&&r.choices.size()==(groups-1)*128);
+            choices[127].id=ids[127];
+        }
+        assert(r.attach(name,choices,128,push));
+    }
+    assert(r.choices.size()==groups*128);
+    r.beginMenu();
+    for(int i=0;i<groups;++i){
+        auto& b=r.buttons[i];
+        Item item{};
+        r.bindButton(item,b,0,0,bind);
+        assert(item.tool==&b.tool&&item.choices.end==item.choices.limit);
+        for(int j=0;j<128;++j){
+            sprintf_s(name,"choice_%d_%d",groups-1-i,j);
+            assert(!strcmp(bound[j]->name,name)&&r.owner(bound[j])==&b);
+        }
+    }
+    puts("PASS 65 buttons with 8320 choices, duplicate IDs, sorted buttons and native choice lists");
 }
 void columnTests(){
     Registry r;
@@ -420,7 +469,7 @@ void columnTests(){
     // A choice on the button opens the same group.
     assert(r.groupRows(choice,10)==2&&!r.groupRows(&r.choices[10].tool,10));
     auto draw=[&r](Tool* open,int first,int i,bool up){
-        return int(reinterpret_cast<Choice*>(r.placedChoice(&r.choices[first+i].tool,open,up))-r.choices)-first;
+        return int(reinterpret_cast<Choice*>(r.placedChoice(&r.choices[first+i].tool,open,up))-r.choices.data())-first;
     };
     constexpr int tenUp[]={5,6,7,8,9,0,1,2,3,4};
     constexpr int twelveUp[]={9,10,11,6,7,8,3,4,5,0,1,2};

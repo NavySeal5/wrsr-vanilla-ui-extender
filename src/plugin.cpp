@@ -6,6 +6,9 @@
 #include <intrin.h>
 #include <algorithm>
 #include <atomic>
+#include <map>
+#include <mutex>
+#include <shared_mutex>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -127,7 +130,10 @@ wchar_t* sectionText(void* language,int id){
 
     if(action)return action->title;
     if(id>=categoryBase&&id<categoryBase+registry.customCount)return registry.custom[id-categoryBase].title;
-    if(id>=titleBase&&id<titleBase+registry.count&&!registry.buttons[id-titleBase].nativeTitle)return registry.buttons[id-titleBase].title;
+    if(registry.sealed&&id>=titleBase&&size_t(id-titleBase)<registry.buttons.size()){
+        auto& button=registry.buttons[id-titleBase];
+        if(!button.nativeTitle)return button.title;
+    }
     return reinterpret_cast<decltype(&sectionText)>(previousText)(language,id);
 }
 using Finish=void(*)(void*);
@@ -180,7 +186,7 @@ void extend(void* world){
         host->log("Vanilla UI Extender invalid category list. Skipped menu extensions.");return;
     }
     auto readable=[](List v,size_t stride){
-        return v.begin&&v.end>v.begin&&v.end<=v.limit&&v.end-v.begin<=128*stride&&
+        return v.begin&&v.end>v.begin&&v.end<=v.limit&&v.end-v.begin<=maxCategoryItems*stride&&
                host->readablePtr(reinterpret_cast<void*>(v.begin),v.end-v.begin);
     };
     int total=0;
@@ -189,8 +195,7 @@ void extend(void* world){
         if(!memchr(key,0,64))continue;
         auto category=lookup(key);
         if(!category)continue;
-        int expected=0;
-        for(int i=0;i<registry.count;++i)if(registry.buttons[i].category==category)++expected;
+        int expected=registry.buttonsIn(*category);
         int hidden=registry.hiddenIn(*category);
         if(!expected&&!hidden)continue;
         auto& items=*reinterpret_cast<List*>(at+0x50);
@@ -202,7 +207,7 @@ void extend(void* world){
         if(expected){
             int added=registry.apply(*category,items,titles,ends,reinterpret_cast<Append>(base+0xa62a0),
                                      reinterpret_cast<Bind>(base+0x54df0),reinterpret_cast<PushInt>(base+0x20d70));
-            if(added<0)host->log("Vanilla UI Extender invalid layout for %s. Skipped.",key);
+            if(added<0)host->log("Vanilla UI Extender skipped %s. Check the layout and the limit of %d items per category.",key,maxCategoryItems);
             else {
                 if(verboseLogging||added!=expected)
                     host->log("Vanilla UI Extender %s inserted %d of %d buttons",key,added,expected);
@@ -238,7 +243,7 @@ void extend(void* world){
             if(verboseLogging)host->log("Vanilla UI Extender inserted %d buttons in new categories",added);
         }
     }
-    if(total!=registry.count)host->log("Vanilla UI Extender applied %d of %d requests. Check available categories and sections.",total,registry.count);
+    if(total!=int(registry.buttons.size()))host->log("Vanilla UI Extender applied %d of %zu requests. Check available categories and sections.",total,registry.buttons.size());
 }
 void finishMenu(void* world){
     if(world==host->exeBase+worldRva)republic.change(true);
@@ -545,7 +550,7 @@ int registerButton(const TsmVanillaUIExtenderItem* item,int title,int position,c
        (categoryTitle&&!categoryReady(item->category))){
         if(!icons::validPath(item->icon))host->log("Vanilla UI Extender invalid icon for %s",item->id);
         registry.customCount=before;
-        --registry.count;
+        registry.buttons.pop_back();
         if(!ready)host->log("Vanilla UI Extender disabled. Check game version and conflicting menu hooks.");
         if(!ready)selfProblem(L"Construction menu buttons are off. The game version or another mod does not match.");
         return 0;
@@ -564,19 +569,25 @@ int registerChoices(const char* parent,const TsmVanillaUIExtenderChoice* options
     auto base=host->exeBase;
     // The verified executable uses this pointer-vector push in the native
     // builder. Both orientations draw choices through the same item hook.
-    if(!registry.count||memcmp(base+0x20c00,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x48\x8b\x41\x08\x48\x8b\xfa\x48\x8b\xd9",20)||
+    if(registry.buttons.empty()||memcmp(base+0x20c00,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x48\x8b\x41\x08\x48\x8b\xfa\x48\x8b\xd9",20)||
        memcmp(base+0x55464,"\xe8\x97\xb7\xfc\xff",5)||
        memcmp(base+0x9bf50,"\xe8\x4b\x56\x30\x00",5)||
        memcmp(base+0x9bfdd,"\xe8\xbe\x55\x30\x00",5)){
         host->log("Vanilla UI Extender choices require a registered parent and verified game bindings");
-        if(registry.count)selfProblem(L"Button choices are off. The game version or another mod does not match.");
+        if(!registry.buttons.empty())selfProblem(L"Button choices are off. The game version or another mod does not match.");
         return 0;
     }
     if(!registry.attach(parent,options,count,reinterpret_cast<PushChoice>(base+0x20c00))){
-        host->log("Vanilla UI Extender rejected invalid, duplicate or late choices");return 0;
+        host->log("Vanilla UI Extender could not register %u choices (2 to %u per button).",
+                  count,Registry::maxChoicesPerButton);return 0;
     }
-    for(unsigned i=0;i<count;++i)if(!icons::validPath(options[i].icon)||
-       icons::resolve(options[i].icon,options[i].icon)==icons::Unavailable){
+    // Reject a bad path before the texture hook can use any icon from this group.
+    for(unsigned i=0;i<count;++i)if(!icons::validPath(options[i].icon)){
+        host->log("Vanilla UI Extender rejected the icon path for %s",options[i].id);
+        registry.detach(parent);
+        return 0;
+    }
+    for(unsigned i=0;i<count;++i)if(icons::resolve(options[i].icon,options[i].icon)==icons::Unavailable){
         host->log("Vanilla UI Extender rejected choice icon for %s",options[i].id);
         registry.detach(parent);
         return 0;
@@ -614,7 +625,7 @@ int setActiveIcon(const char* id,const char* path,int (*isActive)(void*)){
     return 1;
 }
 int rememberChoice(const char* parent){
-    if(!registry.rememberTarget(parent)){
+    if(!registry.groupTarget(parent)){
         host->log("Vanilla UI Extender rejected invalid or late request to keep the last choice");return 0;
     }
     if(!groupRootReady()){

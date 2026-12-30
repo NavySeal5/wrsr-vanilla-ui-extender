@@ -7,6 +7,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <new>
+#include <vector>
 
 namespace menu {
 // Menu records for Steam 26953348. Neither the game building registry nor
@@ -33,13 +35,17 @@ using DestroyItem=void(*)(Item*);
 using Draw=bool(*)(void*,Tool*,Tool**,float,float,float,int,bool,bool);
 using ReadOpen=Item*(*)();
 
-constexpr int waterTitle=0x10633,sewageTitle=0x10634,titleBase=0x424d0000;
+constexpr int waterTitle=0x10633,sewageTitle=0x10634;
+constexpr int maxCategoryItems=128;
+// Section IDs grow with the sorted button list. Keep the two fixed ranges below them.
+constexpr int categoryBase=0x424d0100,sidebarBase=0x424d0200,titleBase=0x424d0300;
 using PushInt=void(*)(List*,const int*);
 using PushChoice=void(*)(List*,Tool* const*);
 struct Choice {
     Tool tool;
     void (*click)(void*){};
     void* context{};
+    int parentIndex{};
 };
 static_assert(offsetof(Choice,tool)==0);
 struct Button {
@@ -79,7 +85,6 @@ struct Hidden {
     char button[64]{};
     bool removed{};
 };
-constexpr int categoryBase=titleBase+0x100;
 struct NewCategory {
     Category category{};
     char key[64]{};
@@ -118,84 +123,103 @@ struct Registry {
         ++customCount;
         return true;
     }
-    Choice choices[128]{};
-    int used{};
+    // Both arrays can move during registration. Keep indices until the
+    // registry is sealed and the game can use stable tool addresses.
+    static constexpr unsigned maxChoicesPerButton=128;
+    std::vector<Button> buttons;
+    std::vector<Choice> choices;
+    bool sealed{};
     PushChoice pushChoice{};
+    Button* findButton(const char* id){
+        for(auto& b:buttons)if(!strcmp(b.tool.name,id))return &b;
+        return nullptr;
+    }
     bool hasChoice(const char* id) const {
-        for(int i=0;i<used;++i)if(!strcmp(choices[i].tool.name,id))return true;
+        for(const auto& choice:choices)if(!strcmp(choice.tool.name,id))return true;
         return false;
     }
     bool attach(const char* id,const TsmVanillaUIExtenderChoice* options,unsigned size,PushChoice push){
-        if(sealed||!id||!options||!push||size<2||size>unsigned(128-used))return false;
-        Button* parent=nullptr;
-        for(int i=0;i<count;++i)if(!strcmp(buttons[i].tool.name,id))parent=&buttons[i];
+        if(sealed||!id||!options||!push||size<2||size>maxChoicesPerButton)return false;
+        auto parent=findButton(id);
         if(!parent||parent->choiceCount||parent->isActive)return false;
         for(unsigned i=0;i<size;++i){
             auto& o=options[i];
             if(!o.id||!*o.id||strlen(o.id)>=64||!o.icon||!*o.icon||strlen(o.icon)>=128||
-               !o.onClick||hasChoice(o.id))return false;
-            for(int j=0;j<count;++j)if(!strcmp(buttons[j].tool.name,o.id))return false;
+               !o.onClick||hasChoice(o.id)||findButton(o.id))return false;
             for(unsigned j=0;j<i;++j)if(!strcmp(options[j].id,o.id))return false;
         }
-        pushChoice=push;
-        parent->firstChoice=used;
-        parent->choiceCount=int(size);
+        const auto first=choices.size();
+        try {
+            choices.resize(first+size);
+        }catch(const std::bad_alloc&){
+            if(callbacks::log)callbacks::log("Vanilla UI Extender has insufficient memory for choices on %s",id);
+            return false;
+        }
         for(unsigned i=0;i<size;++i){
-            auto& dst=choices[used++];
+            auto& dst=choices[first+i];
             strcpy_s(dst.tool.name,options[i].id);
             strcpy_s(dst.tool.icon,options[i].icon);
             dst.click=options[i].onClick;
             dst.context=options[i].userData;
+            dst.parentIndex=int(parent-buttons.data());
         }
+        pushChoice=push;
+        parent->firstChoice=int(first);
+        parent->choiceCount=int(size);
         return true;
+    }
+    Button* groupTarget(const char* id){
+        if(sealed||!id)return nullptr;
+        auto b=findButton(id);
+        return b&&b->choiceCount?b:nullptr;
     }
     // Remove the last attached choices. The direct action stays.
     void detach(const char* id){
-        for(int i=0;i<count;++i)
-            if(!strcmp(buttons[i].tool.name,id)&&buttons[i].choiceCount){
-                used-=buttons[i].choiceCount;
-                buttons[i].firstChoice=buttons[i].choiceCount=buttons[i].columns=0;
-                buttons[i].remember=false;
-                buttons[i].forgetChoice();
-                cancelDraw();
-            }
+        auto b=groupTarget(id);
+        if(!b||b->firstChoice+b->choiceCount!=int(choices.size()))return;
+        choices.resize(b->firstChoice);
+        b->firstChoice=b->choiceCount=b->columns=0;
+        b->remember=false;
+        b->forgetChoice();
+        cancelDraw();
     }
     // The choices must fill 1..12 complete rows of 2..12 columns.
     Button* columnTarget(const char* id,unsigned columns){
-        if(sealed||!id||columns<2||columns>12)return nullptr;
-        for(int i=0;i<count;++i){
-            auto& b=buttons[i];
-            if(strcmp(b.tool.name,id))continue;
-            unsigned n=unsigned(b.choiceCount);
-            return n&&!(n%columns)&&n/columns<=12?&b:nullptr;
-        }
-        return nullptr;
+        auto b=groupTarget(id);
+        if(!b||columns<2||columns>12)return nullptr;
+        unsigned n=unsigned(b->choiceCount);
+        return !(n%columns)&&n/columns<=12?b:nullptr;
     }
     bool setColumns(const char* id,unsigned columns){
         auto b=columnTarget(id,columns);
         if(b)b->columns=int(columns);
         return b!=nullptr;
     }
-    Button* rememberTarget(const char* id){
-        if(sealed||!id)return nullptr;
-        for(int i=0;i<count;++i)
-            if(!strcmp(buttons[i].tool.name,id))return buttons[i].choiceCount?buttons+i:nullptr;
-        return nullptr;
-    }
     bool setRemember(const char* id){
-        auto b=rememberTarget(id);
+        auto b=groupTarget(id);
         if(b)b->remember=true;
         return b!=nullptr;
     }
-    // The button of this tool: its own tool or one of its choices.
+    // Check native tool addresses without scanning every button on each draw.
+    template<class Record>
+    static int toolIndex(const Tool* tool,const std::vector<Record>& records){
+        if(records.empty())return -1;
+        auto at=reinterpret_cast<uintptr_t>(tool);
+        auto first=reinterpret_cast<uintptr_t>(&records.front().tool);
+        if(at<first||at-first>=sizeof(Record)*records.size()||(at-first)%sizeof(Record))return -1;
+        return int((at-first)/sizeof(Record));
+    }
+    Choice* choiceFor(const Tool* tool){
+        int i=toolIndex(tool,choices);
+        return i<0?nullptr:&choices[i];
+    }
+    Button* find(const Tool* tool){
+        int i=toolIndex(tool,buttons);
+        return i<0?nullptr:&buttons[i];
+    }
     Button* owner(const Tool* tool){
-        for(int i=0;i<count;++i){
-            auto& b=buttons[i];
-            if(&b.tool==tool)return &b;
-            for(int j=0;j<b.choiceCount;++j)
-                if(&choices[b.firstChoice+j].tool==tool)return &b;
-        }
-        return nullptr;
+        auto c=choiceFor(tool);
+        return c?&buttons[c->parentIndex]:find(tool);
     }
     // The button with columns that owns the open group, or null.
     const Button* columnGroup(const Tool* open){
@@ -216,10 +240,9 @@ struct Registry {
     Tool* placedChoice(Tool* tool,const Tool* open,bool opensUp){
         auto b=columnGroup(open);
         if(!b||!opensUp)return tool;
-        for(int i=0;i<b->choiceCount;++i)
-            if(&choices[b->firstChoice+i].tool==tool)
-                return &choices[b->firstChoice+mirroredChoice(i,b->choiceCount,b->columns)].tool;
-        return tool;
+        int i=toolIndex(tool,choices)-b->firstChoice;
+        if(i<0||i>=b->choiceCount)return tool;
+        return &choices[b->firstChoice+mirroredChoice(i,b->choiceCount,b->columns)].tool;
     }
     int groupDraws{}; // Draws of the open group that the game has still to do.
     // Never save a menu item. Tool selections expire with this menu.
@@ -300,16 +323,10 @@ struct Registry {
         live->tool=tool;
         return fromFace;
     }
-    Choice* choiceFor(Tool* tool){
-        auto at=reinterpret_cast<uintptr_t>(tool);
-        auto first=reinterpret_cast<uintptr_t>(choices);
-        if(at<first||at-first>=sizeof(Choice)*used||(at-first)%sizeof(Choice))return nullptr;
-        return &choices[(at-first)/sizeof(Choice)];
-    }
     // A choice can succeed or fail while the group is closed. Draw the
     // current face and update the native item when it opens again.
     Tool* buttonFace(Tool* tool,ReadOpen readOpen){
-        auto b=choiceFor(tool)?owner(tool):find(tool);
+        auto b=owner(tool);
         if(!b||!b->remember)return tool;
         auto face=b->remembered?&b->remembered->tool:&b->tool;
         if(tool==face)return tool;
@@ -338,11 +355,13 @@ struct Registry {
         for(int i=0;i<hiddenCount;++i)if(hidden[i].category==&category)++n;
         return n;
     }
-    Button buttons[64]{};
-    int count{};
-    bool sealed{};
+    int buttonsIn(const Category& category) const {
+        int n=0;
+        for(const auto& b:buttons)if(b.category==&category)++n;
+        return n;
+    }
     bool add(const TsmVanillaUIExtenderItem* p,int native=0,int position=-1,const Category* customTarget=nullptr){
-        if(sealed||count==64||!p||p->structSize<sizeof(*p)||!p->onClick||
+        if(sealed||!p||p->structSize<sizeof(*p)||!p->onClick||
            !p->category||!p->id||!*p->id||strlen(p->id)>=64||
            !p->icon||!*p->icon||strlen(p->icon)>=128)return false;
         if(hasChoice(p->id))return false;
@@ -351,16 +370,29 @@ struct Registry {
         if(native){
             bool valid=false;
             for(int id:category->titles)if(id==native)valid=true;
-            if(!valid||position< -1||position>128)return false;
+            if(!valid||position< -1||position>maxCategoryItems)return false;
         }else if(!p->section||!*p->section||strlen(p->section)>=64||
                  !p->sectionTitle||!*p->sectionTitle||wcslen(p->sectionTitle)>=128)return false;
-        for(int i=0;i<count;++i){
-            auto& b=buttons[i];
+        int registered=0;
+        for(const auto& b:buttons){
             if(!strcmp(p->id,b.tool.name))return false;
-            if(!native&&!b.nativeTitle&&category==b.category&&!strcmp(p->section,b.section)&&
+            if(category!=b.category)continue;
+            ++registered;
+            if(!native&&!b.nativeTitle&&!strcmp(p->section,b.section)&&
                (wcscmp(p->sectionTitle,b.title)||p->sectionOrder!=b.sectionOrder))return false;
         }
-        auto& b=buttons[count++];
+        // The game supplies the original item count later, when it builds the menu.
+        if(registered>=maxCategoryItems){
+            if(callbacks::log)callbacks::log("Vanilla UI Extender cannot add %s. Category %s is full.",p->id,p->category);
+            return false;
+        }
+        try {
+            buttons.emplace_back();
+        }catch(const std::bad_alloc&){
+            if(callbacks::log)callbacks::log("Vanilla UI Extender has insufficient memory for button %s",p->id);
+            return false;
+        }
+        auto& b=buttons.back();
         strcpy_s(b.tool.name,p->id);
         strcpy_s(b.tool.icon,p->icon);
         b.category=category;
@@ -376,11 +408,8 @@ struct Registry {
     }
     Button* activeIconTarget(const char* id){
         if(sealed||!id)return nullptr;
-        for(int i=0;i<count;++i){
-            auto& b=buttons[i];
-            if(!strcmp(b.tool.name,id)&&!b.choiceCount&&!b.isActive)return &b;
-        }
-        return nullptr;
+        auto b=findButton(id);
+        return b&&!b->choiceCount&&!b->isActive?b:nullptr;
     }
     void updateIcon(Tool* tool){
         if(auto b=find(tool);b&&b->isActive)
@@ -394,20 +423,19 @@ struct Registry {
         ++menuSerial;
         // The game owns these textures. Draw at RVA 0x3A15A0 loads the
         // icon only when the pointer is null. Tools survive world reloads.
-        for(int i=0;i<count;++i){
-            auto& b=buttons[i];
+        for(auto& b:buttons){
             b.showActive(false);
             b.tool.texture=b.alternateTexture=nullptr;
+            b.forgetChoice();
         }
-        for(int i=0;i<used;++i)choices[i].tool.texture=nullptr;
-        for(int i=0;i<count;++i)buttons[i].forgetChoice();
+        for(auto& choice:choices)choice.tool.texture=nullptr;
         for(int i=0;i<hiddenCount;++i)hidden[i].removed=false;
         cancelDraw();
     }
     void seal(){
         if(sealed)return;
         // Sort before any tool address is handed to the game.
-        std::sort(buttons,buttons+count,[](const Button& a,const Button& b){
+        std::sort(buttons.begin(),buttons.end(),[](const Button& a,const Button& b){
             int key=strcmp(a.category->key,b.category->key);
             if(key)return key<0;
             if(a.nativeTitle!=b.nativeTitle)return a.nativeTitle>b.nativeTitle;
@@ -422,18 +450,19 @@ struct Registry {
             if(a.itemOrder!=b.itemOrder)return a.itemOrder<b.itemOrder;
             return strcmp(a.tool.name,b.tool.name)<0;
         });
+        // Choices stay in registration order. Their parents can change position.
+        for(size_t i=0;i<buttons.size();++i){
+            const auto& b=buttons[i];
+            for(int j=0;j<b.choiceCount;++j)choices[b.firstChoice+j].parentIndex=int(i);
+        }
         sealed=true;
-    }
-    Button* find(Tool* tool){
-        for(int i=0;i<count;++i)if(&buttons[i].tool==tool)return buttons+i;
-        return nullptr;
     }
     // The game can still read more choices with the original loop count.
     // Remove the temporary selection now. Do not call a plugin in that loop.
     bool dispatch(Tool* tool,Tool*& selected,bool clicked,bool inGroup=false,
                   Tool* before=nullptr){
         auto c=choiceFor(tool);
-        auto b=c?owner(tool):find(tool);
+        auto b=c?&buttons[c->parentIndex]:find(tool);
         if(!b)return clicked;
         if(selected!=tool)return false;
         selected=nullptr;
@@ -454,7 +483,7 @@ struct Registry {
         // Native bind creates a one-element choices vector. For groups,
         // seed it with the first child and keep the parent as the face.
         if(!b.choiceCount){bind(&item,&b.tool,group,flags);return;}
-        auto children=choices+b.firstChoice;
+        auto children=choices.data()+b.firstChoice;
         bind(&item,&children[0].tool,group,flags);
         item.tool=&b.tool;
         for(int i=1;i<b.choiceCount;++i){
@@ -479,10 +508,10 @@ struct Registry {
     }
     int populate(const Category& category,List& items,List& titles,List& ends,
                  Append push,Bind bind,PushInt pushInt,int n=0,int added=0){
-        for(int i=0;i<count;){
+        for(size_t i=0;i<buttons.size();){
             auto& first=buttons[i];
             if(first.category!=&category||first.nativeTitle){++i;continue;}
-            int title=titleBase+i;
+            int title=titleBase+int(i);
             do {
                 if(!n&&!added){
                     // Same neutral binding as the native utility commands.
@@ -491,7 +520,7 @@ struct Registry {
                     push(&items,&entry);
                 }else insertAt(items,n+added,n+added-1,buttons[i],push,bind);
                 ++i;++added;
-            }while(i<count&&buttons[i].category==&category&&!strcmp(first.section,buttons[i].section));
+            }while(i<buttons.size()&&buttons[i].category==&category&&!strcmp(first.section,buttons[i].section));
             int end=n+added;
             pushInt(&titles,&title);
             pushInt(&ends,&end);
@@ -501,7 +530,7 @@ struct Registry {
     static bool validLists(List items,List titles,List ends){
         auto valid=[](List v,size_t stride){
             return v.begin&&v.begin%(stride==4?4:8)==0&&v.end>v.begin&&v.end<=v.limit&&
-                   (v.end-v.begin)%stride==0&&v.end-v.begin<=128*stride;
+                   (v.end-v.begin)%stride==0&&v.end-v.begin<=maxCategoryItems*stride;
         };
         return valid(items,sizeof(Item))&&valid(titles,4)&&valid(ends,4)&&
                titles.end-titles.begin==ends.end-ends.begin;
@@ -530,8 +559,7 @@ struct Registry {
         // A missing section, gap or slot can leave a replacement out of the live menu.
         // Keep every original in the category until all registrations are present.
         bool complete=true;
-        for(int i=0;i<count;++i){
-            auto& button=buttons[i];
+        for(const auto& button:buttons){
             if(button.category!=&category)continue;
             int j=0;
             while(j<n&&entries[j].tool!=&button.tool)++j;
@@ -584,20 +612,20 @@ struct Registry {
         auto stops=reinterpret_cast<int*>(ends.begin);
         int sections=int((ends.end-ends.begin)/4);
         int n=int((items.end-items.begin)/sizeof(Item));
-        int requested=0;
-        for(int i=0;i<count;++i)if(buttons[i].category==&category)++requested;
+        int requested=buttonsIn(category);
         if(!requested)return 0;
-        if(!validSections(names,stops,sections,n)||n+requested>128)return -1;
+        if(!validSections(names,stops,sections,n))return -1;
         auto entries=reinterpret_cast<Item*>(items.begin);
+        // On a second pass the game list already includes the plugin buttons.
         for(int i=0;i<n;++i)if(owner(entries[i].tool))return 0;
+        if(n+requested>maxCategoryItems)return -1;
         int added=0;
         for(int j=0;j<sections;++j){
             int start=j?stops[j-1]:0;
             int length=stops[j]-start;
             if(!length)continue;
             int here=0;
-            for(int i=0;i<count;++i){
-                auto& b=buttons[i];
+            for(auto& b:buttons){
                 if(b.category!=&category||!b.nativeTitle||b.nativeTitle!=names[j]||b.position>length)continue;
                 int gap=b.position<0?length:b.position;
                 int at=start+gap+here;
@@ -626,7 +654,7 @@ struct Builders {
 inline int appendCategories(Registry& r,List& list,const Builders& f){
     r.seal();
     int added=0;
-    for(int i=0;i<r.count;++i){
+    for(size_t i=0;i<r.buttons.size();++i){
         auto category=r.buttons[i].category;
         if(i&&r.buttons[i-1].category==category)continue;
         int id=0;

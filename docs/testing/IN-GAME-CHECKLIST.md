@@ -1,10 +1,10 @@
-# In-game checklist for Vanilla UI Extender 1.26.5
+# In-game checklist for Vanilla UI Extender 1.26.6
 
 Do the game starts in the sequence A, B, C. Do the line load test in section 5 in game start A.
 Write the results in the table at the end. Section 5 has its own table.
 
 ## 1. Preparation
-Close the game. Use version 1.26.5 of both the extender and the demo.
+Close the game. Use version 1.26.6 of both the extender and the demo.
 If the test build is already installed, start at **Launcher settings** below.
 Use `./scripts/prepare_test.ps1 -Check` for a read-only check of the installed files.
 The commands below use the game folder `D:\SteamLibrary\steamapps\common\SovietRepublic`.
@@ -315,7 +315,7 @@ The plan gives no pass limit. You decide if the frame time is acceptable.
 [ ] Acceptable  [ ] Not acceptable
 
 ## 6. Results
-Check for game version 1.2.0.9 in the main menu. Check the loader log for version 1.26.5
+Check for game version 1.2.0.9 in the main menu. Check the loader log for version 1.26.6
 of **Vanilla UI Extender** and **Vanilla UI Extender Demo**. Record the actual versions.
 Include the other plugin versions, DLC and window mode in the notes.
 
@@ -331,6 +331,14 @@ Include the other plugin versions, DLC and window mode in the notes.
 Use an isolated installation for each test. Keep the development folders intact.
 
 - [ ] Run the extender alone. Check native menus and the absence of demo controls.
+- [ ] Register more than 64 buttons across several construction categories.
+      Keep each category below 128 items, including game buttons. Check the
+      section titles, category names and sidebar labels. Click buttons from
+      the first and last groups. Reload the republic and repeat.
+- [ ] Register 110 choices on nine construction buttons in one test mod.
+      Add 20 choices on a button in a second mod. Check the icons and click
+      the first and last choices in each mod. Reload the republic and repeat.
+      Reverse the plugin order and repeat the test.
 - [ ] Enable the demo, set `VerboseLogging=0` and restart. Load a republic.
       Check for the setting and hook chains in the log. Check that the extender
       omits successful icon paths, registrations and menu counts. Run A1 and

@@ -6,7 +6,9 @@
 
 // Count temporary C++ objects in this single-threaded test executable only.
 static long allocations;
+static bool failNextAllocation;
 void* operator new(size_t size){
+    if(failNextAllocation){failNextAllocation=false;throw std::bad_alloc();}
     if(void* p=std::malloc(size?size:1)){++allocations;return p;}
     throw std::bad_alloc();
 }
@@ -25,6 +27,11 @@ void append(List* list,Item* item){
     assert(list->end+sizeof(Item)<=list->limit);
     *reinterpret_cast<Item*>(list->end)=*item;
     list->end+=sizeof(Item);
+}
+void pushInt(List* list,const int* n){
+    assert(list->end+sizeof(int)<=list->limit);
+    *reinterpret_cast<int*>(list->end)=*n;
+    list->end+=sizeof(int);
 }
 template<class T> List listOf(T* p,int n,int capacity){
     auto start=reinterpret_cast<uintptr_t>(p);
@@ -87,12 +94,12 @@ void testWarning(){
         strcpy_s(native.name,expected?"requested":"different");
         Item entries[2]{};
         entries[0].tool=&native;
-        entries[1].tool=&r.buttons[r.count-1].tool;
+        entries[1].tool=&r.buttons.back().tool;
         int title=0x105f0,end=2;
         auto items=listOf(entries,2,2),titles=listOf(&title,1,1),ends=listOf(&end,1,1);
         auto destroy=+[](Item*){};
         assert(r.hide(*lookup("heatpipes"),items,titles,ends,expected==-1?nullptr:destroy)==expected);
-        auto& button=r.buttons[r.count-1];
+        auto& button=r.buttons.back();
         Tool* selected=&button.tool;
         r.dispatch(selected,selected,true);
         r.finishClick(selected);
@@ -153,6 +160,126 @@ void testWarning(){
     for(int i=0;i<=problems::delay;++i)problems::frame();
     assert(dialogs==before);
     puts("PASS a rebuild inside a direct or grouped replacement keeps the native button without a stale warning");
+}
+void testChoiceAllocation(){
+    Registry r;
+    TsmVanillaUIExtenderItem parent{sizeof(parent),"first","roads","s",L"Tools","gui/a.png",0,0,good,nullptr};
+    TsmVanillaUIExtenderChoice choices[]={{"a","gui/a.png",good,nullptr},{"b","gui/b.png",good,nullptr}};
+    auto push=[](List*,Tool* const*){};
+    assert(r.add(&parent)&&r.attach(parent.id,choices,2,push));
+    parent.id="second";
+    parent.category="extra";
+    failNextAllocation=true;
+    assert(!r.addCategoryItem(&parent,L"Extra")&&!failNextAllocation);
+    assert(!r.customCount&&r.buttons.size()==1&&r.owner(&r.choices[1].tool)==&r.buttons[0]);
+    parent.category="roads";
+    assert(r.add(&parent));
+    choices[0].id="c";
+    choices[1].id="d";
+    failNextAllocation=true;
+    assert(!r.attach(parent.id,choices,2,push)&&!failNextAllocation);
+    assert(r.choices.size()==2&&r.hasChoice("a")&&!r.hasChoice("c"));
+    assert(!r.buttons[1].choiceCount&&r.buttons[1].click==good);
+    assert(r.attach(parent.id,choices,2,push));
+    puts("PASS failed button and choice allocations preserve earlier groups and allow a retry");
+}
+void testLargeButtonSets(){
+    registry={};
+    sidebar={};
+    static wchar_t fallback[]=L"Native title";
+    previousText=reinterpret_cast<void*>(+[](void*,int){return fallback;});
+    TsmSidebarAction action{sizeof(action),"side",L"Sidebar",0,good,nullptr};
+    assert(sidebar.add(&action));
+    sidebar.sortAndSeal();
+
+    // Register the last group first. Both arrays can move before the menu opens.
+    int hits[1024]{};
+    auto click=[](void* data){++*static_cast<int*>(data);};
+    char name[32],key[32];
+    wchar_t section[32],category[32];
+    TsmVanillaUIExtenderItem p{sizeof(p),name,key,name,section,"gui/a.png",0,0,click,nullptr};
+    for(int i=1023;i>=0;--i){
+        sprintf_s(name,"button_%d",i);
+        sprintf_s(key,"category_%d",i/128);
+        swprintf_s(section,L"Section %d",i);
+        swprintf_s(category,L"Category %d",i/128);
+        p.sectionOrder=i;
+        p.userData=hits+i;
+        assert(registry.addCategoryItem(&p,category));
+        if(i==1023){
+            TsmVanillaUIExtenderChoice choices[]={{"left","gui/a.png",good,nullptr},{"right","gui/b.png",click,hits+i}};
+            assert(registry.attach(name,choices,2,[](List*,Tool* const*){})&&registry.setRemember(name));
+        }
+        if(i%128==0){
+            strcpy_s(name,"overflow");
+            assert(!registry.addCategoryItem(&p,category));
+        }
+    }
+    assert(registry.buttons.size()==1024&&registry.customCount==8);
+    assert(sectionText(nullptr,titleBase)==fallback);
+    // The test host has no game bindings. A rejected registration must release both records.
+    strcpy_s(key,"failed_category");
+    assert(!api.registerCategoryItem(&p,L"Failed"));
+    assert(registry.buttons.size()==1024&&registry.customCount==8);
+    registry.beginMenu();
+    assert(!registry.addCategoryItem(&p,L"Late"));
+    assert(!wcscmp(sectionText(nullptr,sidebarBase),L"Sidebar"));
+    assert(sectionText(nullptr,titleBase+1024)==fallback);
+    for(int k=0;k<8;++k){
+        Item entries[128]{};
+        int names[128]{},stops[128]{};
+        auto items=listOf(entries,0,128),titles=listOf(names,0,128),ends=listOf(stops,0,128);
+        swprintf_s(category,L"Category %d",k);
+        assert(!wcscmp(sectionText(nullptr,categoryBase+7-k),category));
+        assert(registry.populate(registry.custom[7-k].category,items,titles,ends,append,bindItem,pushInt)==128);
+        for(int j=0;j<128;++j){
+            int i=k*128+j;
+            swprintf_s(section,L"Section %d",i);
+            assert(stops[j]==j+1&&!wcscmp(sectionText(nullptr,names[j]),section));
+            auto tool=entries[j].tool;
+            assert(registry.find(tool)==&registry.buttons[i]);
+            if(i==1023)tool=&registry.choices[1].tool;
+            auto selected=tool;
+            assert(!registry.dispatch(tool,selected,true,i==1023)&&!selected&&!hits[i]);
+            registry.finishClick(selected);
+            assert(hits[i]==1);
+        }
+    }
+    auto& last=registry.buttons.back();
+    assert(last.remembered==&registry.choices[1]);
+    auto title=sectionText(nullptr,titleBase+1023);
+    registry.beginMenu();
+    assert(&last==&registry.buttons.back()&&!last.remembered);
+    assert(title==sectionText(nullptr,titleBase+1023));
+    puts("PASS 1024 buttons across eight categories, title ranges, registration rollback, clicks and reload");
+}
+void testMixedCategory(){
+    Registry r;
+    char name[32];
+    TsmVanillaUIExtenderItem item{sizeof(item),name,"water","tools",L"Tools","gui/a.png",0,0,good,nullptr};
+    for(int i=0;i<96;++i){
+        sprintf_s(name,"button_%d",i);
+        item.itemOrder=i;
+        assert(i<48?r.add(&item,waterTitle,-1):r.add(&item));
+    }
+    Tool native{};
+    for(int original:{33,32,32}){
+        r.beginMenu();
+        Item entries[128]{};
+        for(int i=0;i<original;++i)entries[i].tool=&native;
+        int names[2]={waterTitle},stops[2]={original};
+        auto items=listOf(entries,original,128),titles=listOf(names,1,2),ends=listOf(stops,1,2);
+        auto apply=[&](){return r.apply(*lookup("water"),items,titles,ends,append,bindItem,pushInt);};
+        if(original==33){
+            assert(apply()==-1&&stops[0]==33&&!stops[1]&&!entries[33].tool);
+            continue;
+        }
+        assert(apply()==96&&items.end==items.limit&&stops[0]==80&&stops[1]==128);
+        assert(names[1]==titleBase+48&&entries[31].tool==&native);
+        for(int i=0;i<96;++i)assert(entries[32+i].tool==&r.buttons[i].tool);
+        assert(apply()==0&&items.end==items.limit);
+    }
+    puts("PASS 96 mod buttons and 32 game buttons, a repeated build and rejection at 129 items");
 }
 void testChoices(){
     auto& selected=*reinterpret_cast<Tool**>(game+worldRva+0xd4c8);
@@ -522,18 +649,17 @@ void testWorkshopFaults(){
         RaiseException(0xe0012345,0,0,nullptr);
         return 1;
     };
-    auto& e=icons::entries[0];
-    strcpy_s(e.name,"editor/fault.png");
+    const char* name="editor/fault.png";
+    auto& e=icons::entries[name];
     wcscpy_s(e.wide,L"D:/test_mod_folder/media_soviet/editor/fault.png");
     strcpy_s(e.file,"D:/test_mod_folder/media_soviet/editor/fault.png");
-    icons::count=1;
     textureMethods[2]=reinterpret_cast<void*>(icons::load);
     for(char drive:{'D','Q'}){
         e.wide[0]=drive;
         e.file[0]=drive;
         auto before=allocations;
         for(int i=0;i<32;++i){
-            assert(!loadTexture(game,factory,e.name));
+            assert(!loadTexture(game,factory,name));
             assert(!strcmp(prefix,"Q:/test_game_folder/media_soviet/"));
         }
         assert(allocations==before);
@@ -570,9 +696,12 @@ int main(){
     testReplacement(true,false);
     testReplacement(false,true);
     puts("PASS native tools survive disabled direct and grouped replacements, icon-only faults keep the replacement");
+    testChoiceAllocation();
     testChoices();
     testConstructionDraw();
     testWarning();
     testReload();
     testWorkshopFaults();
+    testMixedCategory();
+    testLargeButtonSets();
 }
