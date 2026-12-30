@@ -35,7 +35,7 @@ function Get-ExtenderPackage([switch]$Demo) {
         foreach ($letter in 'a','b','e','v','l','o','r','m','h','s') {
             $icons += "editor\maintab_vue_demo_$letter.png"
         }
-        foreach ($n in 1..17) { $icons += "gui\vue_demo_$n.png" }
+        foreach ($n in (1..22)+@('gravel','gravel_active')) { $icons += "gui\vue_demo_$n.png" }
         foreach ($icon in $icons) { $files[$icon] = "media_soviet\$icon" }
     }
     [pscustomobject]@{
@@ -69,7 +69,7 @@ function New-ExtenderSources($Package,[string]$Sdk) {
     # Keep the project layout in source.zip. Use explicit paths to exclude local files.
     $sources = @(
         'LICENSE','README.md','VanillaUIExtender.ini','include/vanilla_ui_extender_api.h','include/buildmenu_api.h',
-        'docs/INSTALL.txt','docs/releases/RELEASE-NOTES.md',
+        'docs/INSTALL.txt','docs/releases/RELEASE-NOTES.md','docs/releases/TEST-RESULTS-1.28.0.md',
         'docs/testing/IN-GAME-CHECKLIST.md','docs/testing/DEMO.md',
         'docs/api/README.md','docs/api/BUILDING-LAYOUT.md','docs/api/CATEGORIES.md',
         'docs/api/SIDEBAR.md','docs/api/TOP_BAR.md','docs/api/DRAWING.md',
@@ -77,9 +77,12 @@ function New-ExtenderSources($Package,[string]$Sdk) {
         'docs/examples/PANEL-TAB.md','docs/examples/BUILDING-SECTION.md','docs/examples/MAP-LAYER.md',
         'scripts/build.ps1','scripts/build_demo.ps1','scripts/package.ps1',
         'scripts/stage.ps1','scripts/prepare_test.ps1',
-        'demo/demo.cpp','demo/demo_load.h','demo/demo_icons.ps1',
+        'demo/demo.cpp','demo/demo_load.h','demo/demo_icons.ps1','demo/roads.inl',
         'src/plugin.cpp','src/version.h','src/callbacks.h','src/icons.inl','src/problems.inl',
         'src/construction/categories.h','src/construction/menu.h',
+        'src/construction/tools.inl','src/construction/control.inl','src/construction/native_choices.inl',
+        'tests/tools_test.cpp','tests/control_test.cpp','tests/native_choices_test.cpp',
+        'docs/api/NATIVE-TOOLS.md','docs/design/NATIVE-TOOLS.md',
         'src/buildings/building_actions.inl','src/buildings/building_sections.inl',
         'src/buildings/section_headings.asm','src/buildings/section_positions.inl',
         'src/buildings/section_routes.inl','src/buildings/section_sites.inc',

@@ -48,6 +48,17 @@ struct Choice {
     int parentIndex{};
 };
 static_assert(offsetof(Choice,tool)==0);
+// The handle is the registration index plus one. Only the game owns
+// the parent button. A hide request uses tool.name for the native target.
+struct NativeChoice {
+    Tool tool;
+    const Category* category{};
+    char parent[64]{};
+    int position{},status=VUE_CHOICE_PENDING;
+    bool hide{},clicking{};
+    void (*click)(void*){};
+    void* context{};
+};
 struct Button {
     int firstChoice{},choiceCount{};
     Tool tool;
@@ -128,6 +139,7 @@ struct Registry {
     static constexpr unsigned maxChoicesPerButton=128;
     std::vector<Button> buttons;
     std::vector<Choice> choices;
+    std::vector<NativeChoice> edits;
     bool sealed{};
     PushChoice pushChoice{};
     Button* findButton(const char* id){
@@ -136,6 +148,7 @@ struct Registry {
     }
     bool hasChoice(const char* id) const {
         for(const auto& choice:choices)if(!strcmp(choice.tool.name,id))return true;
+        for(const auto& edit:edits)if(!edit.hide&&!strcmp(edit.tool.name,id))return true;
         return false;
     }
     bool attach(const char* id,const TsmVanillaUIExtenderChoice* options,unsigned size,PushChoice push){
@@ -221,6 +234,11 @@ struct Registry {
         auto c=choiceFor(tool);
         return c?&buttons[c->parentIndex]:find(tool);
     }
+    NativeChoice* nativeChoice(const Tool* tool){
+        int i=toolIndex(tool,edits);
+        return i<0||edits[i].hide?nullptr:&edits[i];
+    }
+    bool owns(const Tool* tool){return owner(tool)||nativeChoice(tool);}
     // The button with columns that owns the open group, or null.
     const Button* columnGroup(const Tool* open){
         auto b=owner(open);
@@ -296,6 +314,15 @@ struct Registry {
         bool fromFace=repeat;
         cancelDraw();
         if(!tool)return false;
+        if(auto edit=nativeChoice(tool)){
+            if(edit->clicking||edit->status!=VUE_CHOICE_APPLIED)return false;
+            auto serial=menuSerial;
+            edit->clicking=true;
+            bool ok=callbacks::click(edit->tool.name,edit->click,edit->context);
+            edit->clicking=false;
+            if(!ok&&serial==menuSerial)selected=prior;
+            return false;
+        }
         auto b=owner(tool);
         if(!b||b->clicking)return false;
         const auto serial=menuSerial;
@@ -474,6 +501,10 @@ struct Registry {
     }
     void resetMenu(){
         ++menuSerial;
+        for(auto& edit:edits){
+            edit.tool.texture=nullptr;
+            edit.status=VUE_CHOICE_PENDING;
+        }
         // The game owns these textures. Draw at RVA 0x3A15A0 loads the
         // icon only when the pointer is null. Tools survive world reloads.
         for(auto& b:buttons){
@@ -516,18 +547,21 @@ struct Registry {
                   Tool* before=nullptr){
         auto c=choiceFor(tool);
         auto b=c?&buttons[c->parentIndex]:find(tool);
-        if(!b)return clicked;
+        auto edit=b?nullptr:nativeChoice(tool);
+        if(!b&&!edit)return clicked;
         if(selected!=tool)return false;
         selected=nullptr;
-        if(!clicked||pending||b->clicking)return false;
-        if(c ? !c->click : b->choiceCount||!b->click)return false;
+        if(!clicked||pending)return false;
+        if(edit){
+            if(edit->clicking||!edit->click||edit->status!=VUE_CHOICE_APPLIED)return false;
+        }else if(b->clicking||(c ? !c->click : b->choiceCount||!b->click))return false;
         // A second press with the same tool active only opens the group.
         bool fromFace=c&&b->remember&&!inGroup;
         if(fromFace&&before&&before==b->lastActive)return false;
         pending=tool;
         // The native draw has already replaced the old selection with this button.
         // Never restore a temporary extender command as a construction tool.
-        beforeClick=before&&!owner(before)?before:nullptr;
+        beforeClick=before&&!owns(before)?before:nullptr;
         repeat=fromFace;
         // Leave the native face unchanged until the callback succeeds.
         return false;

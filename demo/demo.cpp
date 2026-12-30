@@ -40,13 +40,13 @@ Example examples[]={
     {"vue_demo_5",nullptr,nullptr,0,10,"gui/vue_demo_5.png",
      L"5   Plumbing / Water\n\nLast in Water, before Sewage.","water",0x10633,-1},
     {"vue_demo_4","vue_demo.end",L"Demo B",150,10,"gui/vue_demo_4.png",
-     L"4   Demo B\n\nThis section follows Dams."},
-    {"vue_demo_3","dynamic_rivers.dams",L"Dams",100,15,"gui/vue_demo_3.png",
-     L"3   Dams\n\nThis button follows the Dam button when Dynamic Rivers is active."},
-    {"vue_demo_2","dynamic_rivers.dams",L"Dams",100,5,"gui/vue_demo_2.png",
-     L"2   Dams\n\nThis button precedes the Dam button when Dynamic Rivers is active."},
+     L"4   Plumbing / Demo B\n\nThis section follows Demo A."},
+    {"vue_demo_3","waterworks.dams",L"Dams",100,15,"gui/vue_demo_3.png",
+     L"3   Electricity / Dams\n\nThis button follows the Waterworks Dam button.","electric"},
+    {"vue_demo_2","waterworks.dams",L"Dams",100,5,"gui/vue_demo_2.png",
+     L"2   Electricity / Dams\n\nThis button precedes the Waterworks Dam button.","electric"},
     {"vue_demo_1","vue_demo.start",L"Demo A",50,10,"gui/vue_demo_1.png",
-     L"1   Demo A\n\nThis section precedes Dams."}
+     L"1   Plumbing / Demo A\n\nThis section precedes Demo B."}
 };
 Example variants[]={
     {"vue_demo_13",nullptr,nullptr,0,0,"gui/vue_demo_13.png",L"13   Vanilla UI Extender Demo / 10 / 13"},
@@ -270,6 +270,7 @@ void clicked(void* context){
         host->log("Vanilla UI Extender Demo cannot show the button description");
     }
 }
+#include "roads.inl"
 void registerShared(const TsmVanillaUIExtenderApi* api){
     // The field is read only after the size check.
     if(api->structSize>=offsetof(TsmVanillaUIExtenderApi,registerTexture)+sizeof(api->registerTexture)&&
@@ -410,5 +411,6 @@ extern "C" __declspec(dllexport) int TsmPluginStart(){
         host->log("Vanilla UI Extender Demo button 10 remains a direct action");
     if(group6&&!api->registerChoices("vue_demo_6",choices+3,2))
         host->log("Vanilla UI Extender Demo button 6 remains a direct action");
+    roads::start(api);
     return 0;
 }

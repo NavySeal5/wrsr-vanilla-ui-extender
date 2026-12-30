@@ -19,8 +19,10 @@ try {
     if($LASTEXITCODE){throw 'Section test assembly failed'}
     # Build the DLL and the test programs at the same time. Each has its own output names.
     $jobs=[ordered]@{'VanillaUIExtender.dll'=@('/LD','/FeVanillaUIExtender.dll','..\src\plugin.cpp','section_headings.obj')}
-    $jobs['menu_test']=@('/Femenu_test.exe','..\tests\menu_test.cpp')
-    foreach($name in 'place','section','speed','canvas','map','problem','icons','recovery'){
+    foreach($name in 'menu','tools','native_choices'){
+        $jobs["${name}_test"]=@("/Fe${name}_test.exe","..\tests\${name}_test.cpp")
+    }
+    foreach($name in 'place','section','speed','canvas','map','problem','icons','recovery','control'){
         $jobs["${name}_test"]=@("/Fe${name}_test.exe","..\tests\${name}_test.cpp",'section_headings.obj')
     }
     $jobs['section_test']+='section_heading_test.obj'

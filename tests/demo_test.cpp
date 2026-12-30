@@ -46,6 +46,19 @@ static std::wstring reportedMod,reportedReason;
 static HANDLE reportDone;
 static int dialogCount;
 static TsmMapLayer layers[3];
+static TsmMapLayer roadLayer;
+static void (*roadReset)(void*),(*beforeRoads)(void*),(*afterRoads)(void*);
+static int (*activeGravel)(void*);
+static TsmVanillaUIExtenderChoice added[2];
+static std::string selectedRoad;
+static std::wstring panel;
+static void panelPrint(void*,void*,float,float,unsigned,const wchar_t* format,...){
+    assert(!wcscmp(format,L"%ls"));
+    va_list args;
+    va_start(args,format);
+    panel+=va_arg(args,const wchar_t*);
+    va_end(args);
+}
 static void (*resetMap)(void*);
 static const void* consume(const char* name,unsigned version){
     assert(!strcmp(name,TSM_SERVICE_VANILLA_UI_EXTENDER)&&version==1);
@@ -88,11 +101,13 @@ static const void* consume(const char* name,unsigned version){
         return 7;
     };
     api.registerRepublicReset=[](const char* id,void (*reset)(void*),void* data){
+        if(!strcmp(id,"vue_demo.roads")){roadReset=reset;return 1;}
         assert(!strcmp(id,"vue_demo.map")&&reset&&!data);
         resetMap=reset;
         return 1;
     };
     api.registerMapLayer=[](const TsmMapLayer* p){
+        if(!strcmp(p->id,"vue_demo.roads")){roadLayer=*p;return 1;}
         assert(layerCount<3&&p->structSize==sizeof(*p)&&p->draw&&p->visible);
         layers[layerCount++]=*p;
         return 1;
@@ -519,12 +534,12 @@ static std::vector<std::string> menuOrder(){
 static void testMenu(const char* damId){
     const int titles[]={0,0,0,0,0,0x10633,0x105d3,0x105d9,0x105eb,0x105ef};
     const int gaps[]={0,0,0,0,0,-1,1,-1,0,-1};
-    int custom=0,categoryItems=0;
+    int plumbing=0,dams=0,categoryItems=0;
     assert(!wcscmp(registry.custom[0].title,L"Vanilla UI Extender Demo"));
     checkIcon("editor/bottomtab_vue_demo.png");
     bool seen[13]{};
     for(auto& b:registry.buttons){
-        if(!strcmp(b.tool.name,damId)){assert(custom==2);continue;}
+        if(!strcmp(b.tool.name,damId)){assert(dams==1);++dams;continue;}
         int number=0;
         assert(sscanf_s(b.tool.name,"vue_demo_%d",&number)==1);
         assert(number>=1&&number<=12&&!seen[number]);
@@ -551,13 +566,72 @@ static void testMenu(const char* damId){
             continue;
         }
         assert(b.nativeTitle==titles[number]);
-        if(number<=4){
-            assert(++custom==number);
-            assert(!wcscmp(b.title,number==1?L"Demo A":number==4?L"Demo B":L"Dams"));
+        if(number==2||number==3){
+            assert(b.category==menu::lookup("electric")&&!strcmp(b.section,"waterworks.dams"));
+            assert(!wcscmp(b.title,L"Dams")&&b.sectionOrder==100);
+            assert(dams==(number==2?0:2));
+            ++dams;
+        }else if(number==1||number==4){
+            assert(b.category==menu::lookup("water")&&number==(plumbing?4:1));
+            ++plumbing;
+            assert(!wcscmp(b.title,number==1?L"Demo A":L"Demo B"));
         }else assert(b.position==gaps[number]);
     }
-    assert(custom==4&&categoryItems==3);
+    assert(plumbing==2&&dams==3&&categoryItems==3);
     puts("PASS five native targets, new category, five choices and all demo icons");
+}
+static void testRoads(TsmPluginStartFn start){
+    auto a=const_cast<TsmVanillaUIExtenderApi*>(static_cast<const TsmVanillaUIExtenderApi*>(
+        consume(TSM_SERVICE_VANILLA_UI_EXTENDER,1)));
+    a->enableNativeTools=[](){return 1;};
+    a->registerConstructionDraw=[](const char*,void(*before)(void*),void(*after)(void*),void*){
+        beforeRoads=before;afterRoads=after;return 1;
+    };
+    a->getActiveNativeToolId=[](char* dest,unsigned size){
+        strcpy_s(dest,size,selectedRoad.c_str());return int(!selectedRoad.empty());
+    };
+    a->hasNativeTool=[](const char* id){assert(!strcmp(id,"road_panel"));return 0;};
+    a->isNativeToolActive=[](const char* id){return int(selectedRoad==id);};
+    a->selectNativeTool=[](const char* id){selectedRoad=id;return int(selectedRoad!="road_mud");};
+    a->setNativeToolIcon=[](const char* id,const char* path){
+        assert(!strcmp(id,"road_gravel")&&!strcmp(path,"gui/vue_demo_gravel.png"));checkIcon(path);return 1;
+    };
+    a->setNativeToolActiveIcon=[](const char* id,const char* path,int(*fn)(void*),void*){
+        assert(!strcmp(id,"road_gravel")&&!strcmp(path,"gui/vue_demo_gravel_active.png"));
+        checkIcon(path);activeGravel=fn;return 1;
+    };
+    a->addNativeChoice=[](const char* category,const char* parent,const TsmVanillaUIExtenderChoice* c,int gap){
+        assert(!strcmp(category,"roads")&&!strcmp(parent,"road_asphalt")&&gap==-1);
+        int i=!strcmp(c->id,"vue_demo_21")?0:1;
+        assert(!i||!strcmp(c->id,"vue_demo_22"));
+        checkIcon(c->icon);added[i]=*c;return i+1;
+    };
+    a->hideNativeChoice=[](const char* category,const char* parent,const char* child){
+        assert(!strcmp(category,"roads")&&!strcmp(parent,"road_asphalt")&&!strcmp(child,"road_panel"));return 3;
+    };
+    a->getNativeChoiceStatus=[](int h){return int(h==2?VUE_CHOICE_FULL:VUE_CHOICE_APPLIED);};
+    startDemo(start,false);
+    assert(registry.buttons.size()==15&&roadLayer.draw&&roadReset&&beforeRoads&&afterRoads&&activeGravel);
+    TsmCanvas c{};c.structSize=sizeof c;
+    c.fillRect=[](const TsmCanvas*,float,float,float,float,unsigned){};
+    TsmMapFrame frame{sizeof frame,VUE_MAP_ABOVE_UI,1280,720,1,nullptr,nullptr,panelPrint,&c};
+    auto render=[&](){panel.clear();roadLayer.draw(&frame,nullptr);};
+    beforeRoads(nullptr);afterRoads(nullptr);
+    render();
+    assert(panel.find(L"Before 1    After 1    Errors 0")!=panel.npos);
+    assert(panel.find(L"21 Applied    22 Full    Hide panel Applied")!=panel.npos);
+    const char* names[]={"road_asphalt","road_gravel","road_mud"};
+    for(int i=0;i<3;++i){
+        auto& b=registry.buttons[12+i];checkIcon(b.tool.icon);
+        b.click(b.context);assert(selectedRoad==names[i]&&activeGravel(nullptr)==(i==1));
+    }
+    render();assert(panel.find(L"Last 20    Blocked")!=panel.npos);
+    for(auto& choice:added)choice.onClick(choice.userData);
+    afterRoads(nullptr);render();
+    assert(panel.find(L"Errors 1")!=panel.npos&&panel.find(L"Last 22    OK    Clicks 5")!=panel.npos);
+    roadReset(nullptr);render();
+    assert(panel.find(L"Before 0    After 0    Errors 0")!=panel.npos&&panel.find(L"Last ")==panel.npos);
+    puts("PASS native road panel, draw order, shortcuts, blocked selection, icon states, edits and reset");
 }
 int main(){
     testMeter();
@@ -574,8 +648,8 @@ int main(){
     assert(!init(&h,&info)&&!strcmp(info.name,"Vanilla UI Extender Demo")&&!strcmp(info.version,VUE_VERSION));
     assert(!start()&&registry.buttons.empty()&&sidebar.count==0);
     available=true;
-    TsmVanillaUIExtenderItem dam{sizeof(dam),"dynamic_rivers_dam","water","dynamic_rivers.dams",
-        L"Dams","gui/dynamic_rivers_dam.png",100,10,[](void*){},nullptr};
+    TsmVanillaUIExtenderItem dam{sizeof(dam),"waterworks_dam","electric","waterworks.dams",
+        L"Dams","gui/waterworks_dam.png",100,10,[](void*){},nullptr};
     startDemo(start,true);
     testLegacy();
     for(auto key:{"vue_demo_10","vue_demo_6"}){
@@ -604,5 +678,6 @@ int main(){
     assert(menuOrder()==order);
     puts("PASS same construction menu and choices in both Dam registration orders");
     testReport(dll);
+    testRoads(start);
     CloseHandle(reportDone);
 }

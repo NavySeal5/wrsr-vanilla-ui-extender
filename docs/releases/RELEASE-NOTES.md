@@ -1,4 +1,22 @@
-# Vanilla UI Extender 1.27.0
+# Vanilla UI Extender 1.28.0
+
+Mods can add choices to a game dropdown, hide individual choices and check
+the result after a menu build. They can identify the selected game tool,
+change its icon and select five road tools from construction menu actions.
+
+See [Native construction tools](../api/NATIVE-TOOLS.md) for limits and
+conflict handling. The service stays at version 1. Check the table size
+before you use each new function.
+
+The [demo](../testing/DEMO.md) adds road shortcuts 18 to 20, dropdown
+choices 21 and 22, and a test panel. Buttons 2 and 3 now use the Waterworks
+section **Electricity → Dams**. Buttons 1 and 4 stay in Plumbing.
+
+The player confirmed that the road tests passed and that **Electricity → Dams**
+shows **2 → Dam → 3** after the correction. The local tests checked both
+plugin load orders. See the [1.28.0 test results](TEST-RESULTS-1.28.0.md).
+
+## Version 1.27.0
 
 For Workers & Resources 1.2.0.9, Steam build 26953348.
 The development installation uses TesmioLoader 0.4.6 with API 4.

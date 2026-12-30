@@ -296,11 +296,17 @@ void filterBuildings(void* world){
         host->log("Vanilla UI Extender hid %d building choices in %s. Invalid groups skipped: %d",removed,key,invalid);
     }
 }
+namespace nativeChoices {void rebuild(void*); bool verified();}
+namespace nativeTools {void rebuild(void*); void notify(bool); extern bool inAction;}
 void finishMenu(void* world){
     if(world==host->exeBase+worldRva)republic.change(true);
     extend(world);
     previousFinish(world);
     filterBuildings(world);
+    if(world==host->exeBase+worldRva){
+        nativeChoices::rebuild(world);
+        nativeTools::rebuild(world);
+    }
 }
 // A jump to fn near an E8 call at site. delta is the new operand of the call.
 bool makeRelay(unsigned char* site,const void* fn,LONG& delta){
@@ -371,13 +377,18 @@ bool installFinish(){
 }
 Finish previousConstruction{};
 bool drawingConstruction{};
+bool processingConstruction{};
 void drawConstruction(void* world){
-    if(world!=host->exeBase+worldRva||drawingConstruction){
+    if(world!=host->exeBase+worldRva||processingConstruction){
         previousConstruction(world);
         return;
     }
     registry.cancelDraw();
     const auto serial=registry.menuSerial;
+    processingConstruction=true;
+    struct EndDraw {~EndDraw(){processingConstruction=false;}} endDraw;
+    nativeTools::notify(true);
+    if(serial!=registry.menuSerial)return;
     drawingConstruction=true;
     previousConstruction(world);
     drawingConstruction=false;
@@ -388,7 +399,12 @@ void drawConstruction(void* world){
     // Both native choice loops have returned. No loop can use an old count
     // with the choices of a group that the callback opens.
     auto& selected=*reinterpret_cast<Tool**>(host->exeBase+worldRva+0xd4c8);
-    if(registry.finishClick(selected,openItem))host->exeBase[worldRva+0xc9a4]=0;
+    nativeTools::inAction=true;
+    const bool close=registry.finishClick(selected,openItem);
+    nativeTools::inAction=false;
+    if(serial!=registry.menuSerial)return;
+    if(close)host->exeBase[worldRva+0xc9a4]=0;
+    nativeTools::notify(false);
 }
 bool installConstruction(){
     // The game calls the construction menu at 0x94020 with the world in RCX.
@@ -397,6 +413,7 @@ bool installConstruction(){
            !memcmp(site+5,"\x41\x80\xbe\xea\x0f\x00\x00\x00",8)&&
            routeStartupCall<Finish>(site,drawConstruction,previousConstruction,"construction menu draw");
 }
+namespace nativeControl {bool draw(Draw,void*,Tool*,Tool**,float,float,float,int,bool,bool);}
 bool drawItem(void* world,Tool* tool,Tool** hover,float x,float y,float scale,int state,bool inputEnabled,bool detail){
     const bool menu=world==host->exeBase+worldRva;
     auto& selected=*reinterpret_cast<Tool**>(host->exeBase+worldRva+0xd4c8);
@@ -414,8 +431,9 @@ bool drawItem(void* world,Tool* tool,Tool** hover,float x,float y,float scale,in
             registry.updateIcon(tool);
         }
     }
-    bool clicked=reinterpret_cast<Draw>(originalDraw)(world,tool,hover,x,y,scale,state,inputEnabled,detail);
-    if(!menu)return clicked;
+    auto draw=reinterpret_cast<Draw>(originalDraw);
+    if(!menu)return draw(world,tool,hover,x,y,scale,state,inputEnabled,detail);
+    bool clicked=nativeControl::draw(draw,world,tool,hover,x,y,scale,state,inputEnabled,detail);
     return registry.dispatch(tool,selected,clicked,inGroup,before);
 }
 bool verifiedModules(){
@@ -621,10 +639,7 @@ int registerChoices(const char* parent,const TsmVanillaUIExtenderChoice* options
     auto base=host->exeBase;
     // The verified executable uses this pointer-vector push in the native
     // builder. Both orientations draw choices through the same item hook.
-    if(registry.buttons.empty()||memcmp(base+0x20c00,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x48\x8b\x41\x08\x48\x8b\xfa\x48\x8b\xd9",20)||
-       memcmp(base+0x55464,"\xe8\x97\xb7\xfc\xff",5)||
-       memcmp(base+0x9bf50,"\xe8\x4b\x56\x30\x00",5)||
-       memcmp(base+0x9bfdd,"\xe8\xbe\x55\x30\x00",5)){
+    if(registry.buttons.empty()||!nativeChoices::verified()){
         host->log("Vanilla UI Extender choices require a registered parent and verified game bindings");
         if(!registry.buttons.empty())selfProblem(L"Button choices are off. The game version or another mod does not match.");
         return 0;
@@ -716,7 +731,12 @@ int hideNative(const char* category,const char* button){
 #include "problems.inl"
 #include "topbar/speed.inl"
 #include "drawing/map_layer.inl"
+#include "construction/native_choices.inl"
+#include "construction/tools.inl"
+#include "construction/control.inl"
 void clearRepublicUi(){
+    nativeTools::reset();
+    nativeChoices::reset();
     selectedTab=nullptr;
     selectedPlace=-1;
     sidebarHover.current=nullptr;
@@ -734,7 +754,11 @@ int retiredSatietyPanel(const wchar_t* (*)(double,void*),void*){
 }
 const TsmVanillaUIExtenderApi api{sizeof(api),registerItem,registerNative,registerCategoryItem,registerSidebarAction,registerChoices,registerPlaceAction,registerBuildingSection,registerBuildingSectionAt,registerPlaceTab,registerMainMenuAction,topbar::registerButtons,retiredSatietyPanel,buildingActions::registerAction,sizeof(TsmSpeedButton),
     canvas::registerTexture,mapLayer::registerLayer,problems::report,icons::useIcon,
-    setChoiceColumns,hideNative,rememberChoice,setActiveIcon,registerRepublicReset,hideBuildingChoice};
+    setChoiceColumns,hideNative,rememberChoice,setActiveIcon,registerRepublicReset,hideBuildingChoice,
+    nativeTools::enableNativeTools,nativeTools::hasNativeTool,nativeTools::isNativeToolActive,
+    nativeTools::getActiveNativeToolId,nativeTools::registerConstructionDraw,
+    nativeControl::selectNativeTool,nativeControl::setNativeToolIcon,nativeControl::setNativeToolActiveIcon,
+    nativeChoices::addNativeChoice,nativeChoices::hideNativeChoice,nativeChoices::getNativeChoiceStatus};
 }
 extern "C" float sectionVisible(unsigned index){return building::visibleBlock(index);}
 extern "C" void listHeading(unsigned index,void* context,unsigned char* window,float* x,float* y,unsigned char* store){

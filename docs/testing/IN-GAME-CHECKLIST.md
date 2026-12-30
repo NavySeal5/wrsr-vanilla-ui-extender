@@ -1,10 +1,18 @@
-# In-game checklist for Vanilla UI Extender 1.27.0
+# In-game checklist for Vanilla UI Extender 1.28.0
+
+Start with the [road tests](DEMO.md#road-tests-for-1280) for the three new stages.
+See the [1.28.0 results](../releases/TEST-RESULTS-1.28.0.md) for the completed manual test.
+
+- [x] With Waterworks and the demo enabled, open **Electricity → Dams**.
+      Check the order **2 → Dam → 3**. Click each button and check its action.
+- [ ] With the demo alone on the extender, check for **2 → 3** in the same section.
+- [ ] In both tests, check that **1** and **4** remain in Plumbing.
 
 Do the game starts in the sequence A, B, C. Do the line load test in section 5 in game start A.
 Write the results in the table at the end. Section 5 has its own table.
 
 ## 1. Preparation
-Close the game. Use version 1.27.0 of both the extender and the demo.
+Close the game. Use version 1.28.0 of both the extender and the demo.
 If the test build is already installed, start at **Launcher settings** below.
 Use `./scripts/prepare_test.ps1 -Check` for a read-only check of the installed files.
 The commands below use the game folder `D:\SteamLibrary\steamapps\common\SovietRepublic`.
@@ -315,7 +323,7 @@ The plan gives no pass limit. You decide if the frame time is acceptable.
 [ ] Acceptable  [ ] Not acceptable
 
 ## 6. Results
-Check for game version 1.2.0.9 in the main menu. Check the loader log for version 1.27.0
+Check for game version 1.2.0.9 in the main menu. Check the loader log for version 1.28.0
 of **Vanilla UI Extender** and **Vanilla UI Extender Demo**. Record the actual versions.
 Include the other plugin versions, DLC and window mode in the notes.
 

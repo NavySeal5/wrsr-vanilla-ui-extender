@@ -170,6 +170,10 @@ typedef struct TsmProblem {
     const void* site;       // Optional. The changed game code. The extender finds the DLL that the jump goes to.
     const void* target;     // Optional. A function of the other mod, if known (for example from an import slot). Used before site.
 } TsmProblem;
+typedef enum TsmNativeChoiceStatus {
+    VUE_CHOICE_UNKNOWN=0, VUE_CHOICE_PENDING=1, VUE_CHOICE_APPLIED=2,
+    VUE_CHOICE_MISSING=3, VUE_CHOICE_CONFLICT=4, VUE_CHOICE_FULL=5, VUE_CHOICE_INVALID=6
+} TsmNativeChoiceStatus;
 typedef struct TsmVanillaUIExtenderApi {
     unsigned structSize;
     // Since 1.26.4, construction buttons and choices run onClick after the
@@ -251,4 +255,21 @@ typedef struct TsmVanillaUIExtenderApi {
     // Since 1.27. Hide a Workshop choice in a native construction category.
     // Use the full itemID/folder. The parent stays available. Call during startup.
     int (*hideBuildingChoice)(const char* category,const char* asset);
+    // Since 1.28. Call enableNativeTools during startup for queries or selection.
+    // Use unique case-sensitive game tool names. Queries return 0 outside a live menu.
+    int (*enableNativeTools)(void);
+    int (*hasNativeTool)(const char* id);
+    int (*isNativeToolActive)(const char* id);
+    int (*getActiveNativeToolId)(char* dest,unsigned capacity); // Include space for the NUL.
+    // Startup. Up to 32 unique listener IDs. Supply at least one callback.
+    int (*registerConstructionDraw)(const char* id,void (*before)(void*),void (*after)(void*),void* data);
+    // Only during an extender construction click. See docs/api/NATIVE-TOOLS.md for supported tools.
+    int (*selectNativeTool)(const char* id);
+    // Startup. One base icon and one conditional icon per tool.
+    int (*setNativeToolIcon)(const char* id,const char* path);
+    int (*setNativeToolActiveIcon)(const char* id,const char* path,int (*isActive)(void*),void* data);
+    // Startup. Return a positive request handle or 0 on rejection. Position -1 appends.
+    int (*addNativeChoice)(const char* category,const char* parent,const TsmVanillaUIExtenderChoice* choice,int position);
+    int (*hideNativeChoice)(const char* category,const char* parent,const char* child);
+    int (*getNativeChoiceStatus)(int handle); // TsmNativeChoiceStatus for the current menu.
 } TsmVanillaUIExtenderApi;

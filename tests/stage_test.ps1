@@ -43,7 +43,7 @@ try {
     $settings = 'plugins\VanillaUIExtender.ini'
     if (!(Test-Path -LiteralPath "$wip\$extenderId\$settings" -PathType Leaf) -or
         (Test-Path -LiteralPath "$sample\$settings")) { throw 'Only the extender item must include its settings.' }
-    if (@(Get-ChildItem -LiteralPath $sample -Recurse -Filter '*.png').Count -ne 28) { throw 'Wrong icon count' }
+    if (@(Get-ChildItem -LiteralPath $sample -Recurse -Filter '*.png').Count -ne 35) { throw 'Wrong icon count' }
     Add-Content -LiteralPath "$sample\workshopconfig.ini" -Value 'Custom metadata'
     $preview = Join-Path $sample 'previewimage.png'
     Set-Content -LiteralPath $preview -Value 'Player preview'
@@ -91,7 +91,7 @@ try {
     Copy-Item -LiteralPath "$suite\build\other\maintab_vue_demo_a.png" -Destination "$suite\build\editor"
     Assert-StageRejected { & $stage -Game $game -Demo } 'Missing or empty'
     if ((Get-TestItemFiles $wip) -cne $before) { throw 'An incomplete build changed an item.' }
-    'PASS a missing folder or 26 missing PNGs cannot change a staged item'
+    'PASS a missing folder or 33 missing PNGs cannot change a staged item'
 } finally {
     $dir = Get-Item -LiteralPath $suite -Force
     if ($dir.Parent.FullName -eq $build -and $dir.Name -match '^stage-test-[a-f0-9]{32}$' -and

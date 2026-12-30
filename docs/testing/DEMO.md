@@ -1,13 +1,74 @@
 # Vanilla UI Extender Demo
 
+## Road tests for 1.28.0
+
+Use a disposable republic. The demo changes the Roads menu. Shortcuts
+activate real road tools. A click on the map can start construction.
+
+### Start and check the tool display
+
+1. Enable Vanilla UI Extender and Vanilla UI Extender Demo in TesmioLoader.
+   For the first test use only these two plugins. Keep all required save dependencies.
+   Start the game. Check for both versions 1.28.0 in the loader log.
+2. Load the republic. Look near the top centre of the map. The dark demo
+   panel must show **Tool none** when no game tool is selected.
+3. Open **Roads / vehicles → Roads**. Check that **Before** and **After**
+   increase together and **Errors** stays at 0. Check for **21 Applied**,
+   **22 Applied**, **Hide panel Applied** and **Panel road absent**.
+4. Open the original asphalt dropdown. Select asphalt, gravel and mud in turn.
+   Check for `road_asphalt`, `road_gravel` and `road_mud` in the panel.
+   Press Escape to cancel each tool. Check for **Tool none**.
+
+### Check shortcuts and icons
+
+5. Open **Vanilla UI Extender Demo → Road shortcuts**. Click each blue button.
+   Check the tool ID and **Last** number. Expect **OK** for an available tool.
+
+   | Button | Tool | Expected ID |
+   | --- | --- | --- |
+   | 18 | Asphalt | `road_asphalt` |
+   | 19 | Gravel | `road_gravel` |
+   | 20 | Mud | `road_mud` |
+
+6. Compare the preview and cost for the same route with each original tool.
+   Cancel the preview with Escape. Place a short test road. Check that only
+   the intended road appears. If a road is locked, check for **Blocked**
+   and confirm that the shortcut cannot start that road.
+7. Check the original gravel choice in Roads. Its **19** icon must be orange
+   when inactive and green when gravel is active. The blue shortcut stays blue.
+
+### Check the native dropdown and reload
+
+8. Open the original asphalt dropdown. Check that panel road is absent and
+   that the two purple choices **21** and **22** are last, once each.
+   Select each choice. Expect **Last 21 OK** and **Last 22 OK**.
+   **Clicks** increases once per click on 18 to 22. Choices 21 and 22 only
+   record the click. Check that the other original roads still work.
+9. Hover over the separate **6** button. Check that **16** and **17** still
+   open their own dialogs. Close each dialog before the next click.
+10. Reload directly. Repeat from the main menu. The last click must clear,
+    **Errors** must stay at 0, and all three edits must show **Applied**.
+    Check for duplicate buttons. The draw counters restart and can already
+    have increased when the map appears.
+11. Repeat with Heat Rework, Waterworks and then both. Check that their
+    controls still work. Record the mod versions and plugin order.
+12. Exit. Disable only the demo and restart. Check that the panel, shortcuts
+    and choices 21 and 22 disappear. Check that the original gravel icon
+    and panel road return in the same republic.
+
+For a failure, record the step, a screenshot and the matching lines from
+`tesmioloader/tesmioloader.log`. Search for `Vanilla UI Extender Demo`.
+
+## Other demo tests
+
 Use the [in-game checklist](IN-GAME-CHECKLIST.md) for the installation and the test sequence.
 From the project root, run `./scripts/build_demo.ps1` with the same `-Sdk` and `-VS` options as `./scripts/build.ps1`.
 This builds and tests the demo separately from the extender.
 
 The loader reads both DLLs from `tesmioloader/plugins`. Use `./scripts/stage.ps1 -Demo` to put
 the icons in `media_soviet/workshop_wip/9100000042`. No Workshop download is necessary.
-The optional Dam button between 2 and 3 requires a mod that uses the shared
-`dynamic_rivers.dams` section in Plumbing. Without it, expect 2 and 3 together.
+Open **Electricity → Dams**. Waterworks uses the shared `waterworks.dams`
+section. Check for **2 → Dam → 3**. Without Waterworks, expect **2 → 3**.
 
 ## Buttons and panels
 
@@ -69,7 +130,7 @@ and the Economy tab. Repeat the checks at 80% scale as specified in A8.
 Use Extender 1.26.1 or later. If the extender cannot report republic changes,
 the demo disables the map layers and the line test.
 
-The demo draws nothing before a building shows a demo section. Then it draws
+The road panel is independent of buildings. When a building shows a demo section, the demo draws
 a yellow 100 m square around the last such building, and the text
 **Demo map layer** at its centre.
 
@@ -98,12 +159,13 @@ This test was not done in the game yet.
 ## Construction menu
 
 Find the blue list icon after Terrain tools.
-Select **Vanilla UI Extender Demo** and check both sections.
+Select **Vanilla UI Extender Demo** and check all three sections.
 
 | Section | Buttons |
 | --- | --- |
 | Planning | 10, 11 |
 | Inspection | 12 |
+| Road shortcuts | 18, 19, 20 |
 
 Hover over **10**. The third panel should contain **13, 14 and 15**.
 Click each choice and close its dialog. Check that 10 stays in the middle panel.
@@ -122,15 +184,16 @@ Check these five existing sections.
 
 Hover over **6** in Roads. Check that the third panel contains **16 and 17**.
 Click each choice. Check the adjacent original buttons and the first button of the next section.
-Then check these custom sections after Sewage in Plumbing.
+Then check the custom sections in Plumbing and Electricity.
 
 | Section | Buttons from left to right |
 | --- | --- |
-| Demo A | 1 |
-| Dams | 2, optional Dam, 3 |
-| Demo B | 4 |
+| Plumbing → Demo A | 1 |
+| Plumbing → Demo B | 4 |
+| Electricity → Dams | 2, optional Dam, 3 |
 
-Click each direct action or choice. A dialog identifies its position. Close it before the next click.
+For buttons 1 to 17, click each direct action or choice. A dialog identifies its position. Close it before the next click.
+For buttons 18 to 22, check the [road test panel](#road-tests-for-1280).
 Each dialog action also writes the button ID to the loader log. The demo places no buildings.
 It registers the buttons in reverse order to demonstrate how Vanilla UI Extender sorts them.
 

@@ -13,6 +13,7 @@ for the SDK and the [demo guide](../testing/DEMO.md) for in-game checks.
 | --- | --- |
 | Start a plugin | [Registration](#plugin-authors), [icons](#icons-for-mods), [problem reports](#problem-reports) |
 | Extend construction menus | [Categories](CATEGORIES.md), [native sections](#existing-game-sections), [new categories](#new-construction-categories), [choice groups](#three-construction-menu-levels) |
+| Work with game tools | [Tool IDs, draw callbacks, road selection, icons and native dropdowns](NATIVE-TOOLS.md) |
 | Add controls | [Main menu](#main-menu), [sidebar](SIDEBAR.md), [panels and tabs](#extra-buttons), [top bar](TOP_BAR.md) |
 | Extend building windows | [Actions](#building-action-buttons), [sections](#native-building-sections), [placement](#building-section-placement), [layout](BUILDING-LAYOUT.md) |
 | Draw on the map | [Drawing and map layers](DRAWING.md), [republic changes](#shared-drawing-and-map-services) |
