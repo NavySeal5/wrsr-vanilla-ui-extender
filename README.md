@@ -1,4 +1,4 @@
-# Vanilla UI Extender 1.28.0
+# Vanilla UI Extender 1.29.0
 
 Vanilla UI Extender lets TesmioLoader plugins add controls to the game
 interface of **Workers & Resources: Soviet Republic**. For example, a transport
@@ -14,6 +14,8 @@ try the [short examples](#short-examples-for-plugin-authors) or open the
 [API reference](docs/api/README.md). The extender places controls, loads
 icons and sends clicks to your code. Your plugin supplies the data and
 actions. It also creates any separate windows that it needs.
+Check [features and limits](docs/api/CAPABILITIES.md) at startup and
+[menu results](docs/api/MENU-RESULTS.md) after each construction menu build.
 
 ## What mods can add
 
@@ -48,7 +50,7 @@ See the [release notes](docs/releases/RELEASE-NOTES.md) for changes and test res
      in the game folder. To update, close the game and replace only the DLL.
 2. Enable the extender and the dependent mods in the launcher.
 3. Restart the game. Check `tesmioloader/tesmioloader.log` for
-   `plugin Vanilla UI Extender 1.28.0 from <path>`.
+   `plugin Vanilla UI Extender 1.29.0 from <path>`.
 
 A manual DLL has priority. To use the Workshop copy, close the game and move
 the manual DLL out of `tesmioloader/plugins/`.

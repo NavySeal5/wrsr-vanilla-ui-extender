@@ -229,6 +229,73 @@ float plantDetails(const TsmBuildingFrame* f,void*){
     text.line(buffer);
     return text.height;
 }
+void clicked(void* context);
+// Only an accepted registration identifies our own button. A different
+// plugin can own the same ID when the registration fails.
+namespace menuCheck {
+Example* button{};
+int perButton{},sharedLimit{},result{};
+unsigned builds{};
+bool listening{};
+void reset(void*){result=VUE_MENU_PENDING;}
+void rebuilt(void*){
+    result=shared->getItemStatus(button->id);
+    ++builds;
+    host->log("Vanilla UI Extender Demo menu build %u, %s status %d",builds,button->id,result);
+}
+void start(const TsmVanillaUIExtenderApi* a,Example* accepted){
+    perButton=sharedLimit=0;
+    listening=false;
+    builds=0;
+    button=accepted;
+    reset(nullptr);
+    if(a->structSize<offsetof(TsmVanillaUIExtenderApi,getCapability)+sizeof(a->getCapability)||
+       !a->getCapability)return;
+    perButton=a->getCapability(VUE_LIMIT_CHOICES_PER_BUTTON);
+    sharedLimit=a->getCapability(VUE_LIMIT_SHARED_CHOICES);
+    host->log("Vanilla UI Extender Demo choices per button %d, shared limit %d",perButton,sharedLimit);
+    if(!button||a->getCapability(VUE_FEATURE_MENU_RESULTS)!=1)return;
+    listening=a->structSize>=offsetof(TsmVanillaUIExtenderApi,registerMenuRebuilt)+sizeof(a->registerMenuRebuilt)&&
+        a->getItemStatus&&a->registerMenuRebuilt&&a->registerRepublicReset&&
+        a->registerRepublicReset("vue_demo.menu",reset,nullptr)&&
+        a->registerMenuRebuilt("vue_demo.menu",rebuilt,nullptr);
+    if(!listening)host->log("Vanilla UI Extender Demo menu results unavailable.");
+}
+const wchar_t* status(){
+    if(!button)return L"Registration rejected";
+    if(!listening)return L"Results unavailable";
+    switch(result){
+    case VUE_MENU_PENDING:return L"Pending";
+    case VUE_MENU_PRESENT:return L"Present";
+    case VUE_MENU_CATEGORY_MISSING:return L"Category missing";
+    case VUE_MENU_CATEGORY_FULL:return L"Category full";
+    case VUE_MENU_SECTION_MISSING:return L"Section missing";
+    case VUE_MENU_POSITION_INVALID:return L"Invalid position";
+    case VUE_MENU_BUILD_FAILED:return L"Build failed";
+    case VUE_MENU_CONFLICT:return L"Conflict";
+    default:return L"Unknown";
+    }
+}
+void draw(const TsmPlaceFrame* f,const TsmCanvas* c){
+    if(!perButton&&!sharedLimit&&!listening)return;
+    wchar_t text[96]{},limit[32]=L"Unknown";
+    if(sharedLimit==VUE_NO_FIXED_LIMIT)wcscpy_s(limit,L"No fixed limit");
+    else if(sharedLimit>0)swprintf_s(limit,L"%d",sharedLimit);
+    if(perButton>0)swprintf_s(text,L"Choices per button %d",perButton);
+    else wcscpy_s(text,L"Choices per button unknown");
+    auto line=[&](float y){f->print(f->manager,f->font,f->x,f->y+y*f->scale,0xff222222u,L"%ls",text);};
+    line(190);
+    swprintf_s(text,L"Shared choices    %ls",limit);
+    line(215);
+    swprintf_s(text,L"Menu builds %u    Button 5    %ls",builds,status());
+    line(240);
+    // Hide the fallback until a complete build confirms the absence.
+    if(listening&&(result==VUE_MENU_CATEGORY_MISSING||result==VUE_MENU_CATEGORY_FULL||
+       result==VUE_MENU_SECTION_MISSING||result==VUE_MENU_POSITION_INVALID)&&
+       c&&c->button&&c->button(c,f->x,f->y+270*f->scale,210*f->scale,32*f->scale,L"Open demo button 5"))
+        clicked(button);
+}
+}
 void drawReport(const TsmPlaceFrame* f,void* data){
     auto& e=*static_cast<Example*>(data);
     f->print(f->manager,f->font,f->x,f->y,0xff990000u,L"%ls",e.title);
@@ -236,8 +303,11 @@ void drawReport(const TsmPlaceFrame* f,void* data){
         L"This tab belongs to Vanilla UI Extender Demo.");
     f->print(f->manager,f->font,f->x,f->y+50*f->scale,0xff222222u,L"%ls",
         L"Select any tab above to change the view.");
-    if(f->place==VUE_ECONOMY)
-        if(auto c=tools(f))drawTools(f,c,f->y+80*f->scale,tabCounter);
+    if(f->place==VUE_ECONOMY){
+        auto c=tools(f);
+        if(c)drawTools(f,c,f->y+80*f->scale,tabCounter);
+        menuCheck::draw(f,c);
+    }
 }
 float placementNote(const TsmBuildingFrame* f,void* data){
     remember(f);
@@ -394,6 +464,7 @@ extern "C" __declspec(dllexport) int TsmPluginStart(){
         if(!api->registerSidebarAction(&action))host->log("Vanilla UI Extender Demo rejected sidebar action %s",e.id);
     }
     bool group10=false,group6=false;
+    Example* plumbing=nullptr;
     for(auto& e:examples){
         TsmVanillaUIExtenderItem item{sizeof(item),e.id,e.category,e.section,e.title,e.icon,e.group,e.order,clicked,&e};
         int accepted=!strcmp(e.category,"vue_demo")?api->registerCategoryItem(&item,L"Vanilla UI Extender Demo"):
@@ -401,6 +472,7 @@ extern "C" __declspec(dllexport) int TsmPluginStart(){
         if(!accepted)host->log("Vanilla UI Extender Demo rejected item %s",e.id);
         else if(!strcmp(e.id,"vue_demo_10"))group10=true;
         else if(!strcmp(e.id,"vue_demo_6"))group6=true;
+        else if(!strcmp(e.id,"vue_demo_5"))plumbing=&e;
     }
     TsmVanillaUIExtenderChoice choices[5]{};
     for(int i=0;i<5;++i){
@@ -412,5 +484,6 @@ extern "C" __declspec(dllexport) int TsmPluginStart(){
     if(group6&&!api->registerChoices("vue_demo_6",choices+3,2))
         host->log("Vanilla UI Extender Demo button 6 remains a direct action");
     roads::start(api);
+    menuCheck::start(api,plumbing);
     return 0;
 }

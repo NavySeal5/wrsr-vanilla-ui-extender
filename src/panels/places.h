@@ -5,11 +5,13 @@ namespace menu {
 struct Place {
     Sidebar entries{};
     void* textures[16]{};
-    bool add(int target,const TsmSidebarAction* action,decltype(Action::draw) draw=nullptr){
+    static constexpr int entryLimit(int target){
         // The resource strip has two empty cells between bauxite and text.
         // Lines has five native tabs. The ninth would wrap onto the filters.
-        int limit=target==VUE_SETTINGS?8:target==VUE_MINIMAP?2:(target==VUE_LINES?3:4);
-        return entries.count<limit&&entries.add(action,draw);
+        return target==VUE_SETTINGS?8:target==VUE_MINIMAP?2:(target==VUE_LINES?3:4);
+    }
+    bool add(int target,const TsmSidebarAction* action,decltype(Action::draw) draw=nullptr){
+        return entries.count<entryLimit(target)&&entries.add(action,draw);
     }
     void seal(){
         auto& s=entries;

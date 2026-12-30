@@ -139,19 +139,28 @@ wchar_t* sectionText(void* language,int id){
 using Finish=void(*)(void*);
 Finish previousFinish;
 void clearRepublicUi();
-struct RepublicEvents {
-    struct Listener {char id[64];void (*reset)(void*);void* data;} listeners[32]{};
+struct MenuListeners {
+    struct Listener {char id[64];void (*callback)(void*);void* data;} listeners[32]{};
     int count{};
-    bool inRepublic{};
-    bool add(const char* id,void (*reset)(void*),void* data){
-        if(!id||!*id||strlen(id)>=64||!reset||count==32||registry.sealed)return false;
+    bool add(const char* id,void (*callback)(void*),void* data){
+        if(!id||!*id||strnlen(id,64)==64||!callback||count==int(std::size(listeners))||registry.sealed)return false;
         for(int i=0;i<count;++i)if(!strcmp(listeners[i].id,id))return false;
         auto& listener=listeners[count++];
         strcpy_s(listener.id,id);
-        listener.reset=reset;
+        listener.callback=callback;
         listener.data=data;
         return true;
     }
+    void notify(){
+        const auto serial=registry.menuSerial;
+        for(int i=0;i<count&&serial==registry.menuSerial;++i){
+            auto& listener=listeners[i];
+            callbacks::click(listener.id,listener.callback,listener.data);
+        }
+    }
+};
+struct RepublicEvents : MenuListeners {
+    bool inRepublic{};
     void change(bool loading){
         // The game rebuilds the construction menu on direct loads. The main
         // menu builder runs every frame, so dispatch only on the first frame.
@@ -159,12 +168,26 @@ struct RepublicEvents {
         clearRepublicUi();
         if(!loading)registry.resetMenu();
         inRepublic=loading;
-        for(int i=0;i<count;++i){
-            auto& listener=listeners[i];
-            callbacks::invoke(listener.id,listener.reset,[&]{listener.reset(listener.data);});
-        }
+        notify();
     }
 } republic;
+struct RebuildEvents : MenuListeners {
+    bool running{},again{};
+    void publish(){
+        // A callback can start a new load. Deliver only the newest completed
+        // menu after it returns. Bound the retry if it starts a load every time.
+        if(running){again=true;return;}
+        running=true;
+        again=false;
+        notify();
+        if(again&&republic.inRepublic){
+            again=false;
+            notify();
+            if(again)host->log("Vanilla UI Extender stopped repeated menu rebuild notifications.");
+        }
+        running=false;
+    }
+} menuListeners;
 DestroyItem itemDestructor(){
     // The game calls this after the append at 0x552D8. It frees the choices vector.
     auto code=host->exeBase+0x910c0;
@@ -271,10 +294,15 @@ void filterBuildings(void* world){
     auto readable=[](uintptr_t at,size_t size){
         return host->readablePtr(reinterpret_cast<void*>(at),size);
     };
-    auto asset=[](Tool* tool,char (&id)[128]){
+    bool unreadable=false;
+    auto asset=[&](Tool* tool,char (&id)[128]){
         uintptr_t def{};
-        return readField(reinterpret_cast<uintptr_t>(tool)+0x48,&def,sizeof def)&&
-               def&&readField(def,id,sizeof id);
+        if(!readField(reinterpret_cast<uintptr_t>(tool)+0x48,&def,sizeof def)||
+           (def&&(!readField(def,id,sizeof id)||!memchr(id,0,sizeof id)))){
+            unreadable=true;
+            return false;
+        }
+        return def!=0;
     };
     for(auto at=categories.begin;at<categories.end;at+=0xb0){
         auto key=reinterpret_cast<const char*>(at);
@@ -284,29 +312,39 @@ void filterBuildings(void* world){
         if(!list.begin||list.begin%8||list.end<=list.begin||list.end>list.limit||
            (list.end-list.begin)%sizeof(Item)||list.end-list.begin>maxCategoryItems*sizeof(Item)||
            !readable(list.begin,list.end-list.begin)){
+            registry.filterFailed(*category);
             host->log("Vanilla UI Extender invalid building list in %s. Skipped.",key);
             continue;
         }
+        unreadable=false;
         int removed=0,invalid=0;
         for(auto pos=list.begin;pos<list.end;pos+=sizeof(Item)){
             int result=registry.filterChoices(*category,*reinterpret_cast<Item*>(pos),readable,writableChoices,asset);
             if(result<0)++invalid;
             else removed+=result;
         }
+        if(invalid||unreadable)registry.filterFailed(*category);
         host->log("Vanilla UI Extender hid %d building choices in %s. Invalid groups skipped: %d",removed,key,invalid);
     }
 }
 namespace nativeChoices {void rebuild(void*); bool verified();}
 namespace nativeTools {void rebuild(void*); void notify(bool); extern bool inAction;}
+namespace menuResults {void complete(void*);}
 void finishMenu(void* world){
-    if(world==host->exeBase+worldRva)republic.change(true);
+    if(world!=host->exeBase+worldRva){previousFinish(world);return;}
+    registry.seal();
+    const auto prior=registry.menuSerial;
+    republic.change(true);
+    if(prior!=registry.menuSerial){previousFinish(world);return;}
     extend(world);
+    const auto serial=registry.menuSerial;
     previousFinish(world);
+    if(serial!=registry.menuSerial)return;
     filterBuildings(world);
-    if(world==host->exeBase+worldRva){
-        nativeChoices::rebuild(world);
-        nativeTools::rebuild(world);
-    }
+    nativeChoices::rebuild(world);
+    nativeTools::rebuild(world);
+    menuResults::complete(world);
+    menuListeners.publish();
 }
 // A jump to fn near an E8 call at site. delta is the new operand of the call.
 bool makeRelay(unsigned char* site,const void* fn,LONG& delta){
@@ -734,7 +772,10 @@ int hideNative(const char* category,const char* button){
 #include "construction/native_choices.inl"
 #include "construction/tools.inl"
 #include "construction/control.inl"
+#include "construction/results.inl"
+#include "capabilities.inl"
 void clearRepublicUi(){
+    menuResults::reset();
     nativeTools::reset();
     nativeChoices::reset();
     selectedTab=nullptr;
@@ -748,6 +789,11 @@ int registerRepublicReset(const char* id,void (*reset)(void*),void* data){
     host->log("Vanilla UI Extender rejected republic reset. Check registration and menu hooks.");
     return 0;
 }
+int registerMenuRebuilt(const char* id,void (*callback)(void*),void* data){
+    if(!registry.sealed&&mainReady()&&finishReady()&&menuListeners.add(id,callback,data))return 1;
+    host->log("Vanilla UI Extender rejected menu listener. Check ID, capacity, startup order and hooks.");
+    return 0;
+}
 int retiredSatietyPanel(const wchar_t* (*)(double,void*),void*){
     host->log("Vanilla UI Extender no longer supports the satiety panel.");
     return 0;
@@ -758,7 +804,9 @@ const TsmVanillaUIExtenderApi api{sizeof(api),registerItem,registerNative,regist
     nativeTools::enableNativeTools,nativeTools::hasNativeTool,nativeTools::isNativeToolActive,
     nativeTools::getActiveNativeToolId,nativeTools::registerConstructionDraw,
     nativeControl::selectNativeTool,nativeControl::setNativeToolIcon,nativeControl::setNativeToolActiveIcon,
-    nativeChoices::addNativeChoice,nativeChoices::hideNativeChoice,nativeChoices::getNativeChoiceStatus};
+    nativeChoices::addNativeChoice,nativeChoices::hideNativeChoice,nativeChoices::getNativeChoiceStatus,
+    getCapability,menuResults::getItemStatus,menuResults::getHiddenStatus,
+    menuResults::getBuildingChoiceStatus,registerMenuRebuilt};
 }
 extern "C" float sectionVisible(unsigned index){return building::visibleBlock(index);}
 extern "C" void listHeading(unsigned index,void* context,unsigned char* window,float* x,float* y,unsigned char* store){

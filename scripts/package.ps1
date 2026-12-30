@@ -70,6 +70,7 @@ function New-ExtenderSources($Package,[string]$Sdk) {
     $sources = @(
         'LICENSE','README.md','VanillaUIExtender.ini','include/vanilla_ui_extender_api.h','include/buildmenu_api.h',
         'docs/INSTALL.txt','docs/releases/RELEASE-NOTES.md','docs/releases/TEST-RESULTS-1.28.0.md',
+        'docs/releases/TEST-RESULTS-1.29.0.md',
         'docs/testing/IN-GAME-CHECKLIST.md','docs/testing/DEMO.md',
         'docs/api/README.md','docs/api/BUILDING-LAYOUT.md','docs/api/CATEGORIES.md',
         'docs/api/SIDEBAR.md','docs/api/TOP_BAR.md','docs/api/DRAWING.md',
@@ -83,6 +84,9 @@ function New-ExtenderSources($Package,[string]$Sdk) {
         'src/construction/tools.inl','src/construction/control.inl','src/construction/native_choices.inl',
         'tests/tools_test.cpp','tests/control_test.cpp','tests/native_choices_test.cpp',
         'docs/api/NATIVE-TOOLS.md','docs/design/NATIVE-TOOLS.md',
+        'src/capabilities.inl','src/construction/results.inl',
+        'tests/capabilities_test.cpp','tests/results_test.cpp','tests/rebuild_test.cpp',
+        'docs/api/CAPABILITIES.md','docs/api/MENU-RESULTS.md','docs/design/MENU-RESULTS.md',
         'src/buildings/building_actions.inl','src/buildings/building_sections.inl',
         'src/buildings/section_headings.asm','src/buildings/section_positions.inl',
         'src/buildings/section_routes.inl','src/buildings/section_sites.inc',

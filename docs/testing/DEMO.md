@@ -1,5 +1,28 @@
 # Vanilla UI Extender Demo
 
+## Menu limits and placement results for 1.29.0
+
+1. Enable the extender and the demo. Check the loader log for version 1.29.0
+   of both plugins. Load a disposable republic.
+2. Open **Economy and trade → E**. Below the click counter, check for
+   **Choices per button 128** and **Shared choices    No fixed limit**.
+   The shared limit applies to all plugins together.
+3. Check the **Menu builds** count. It must be at least 1. Check for
+   **Button 5    Present**. The tab must have no **Open demo button 5**
+   control. Open **Plumbing → Water**. Click **5** and close its dialog.
+4. Open and close the construction menu. The count must stay the same
+   until the game builds the menu again. Reload the save directly. Check
+   that the count increases and button 5 appears only once.
+5. If the category is full, check for **Category full** on the E tab.
+   Click **Open demo button 5**. It must open the same dialog. The control
+   must disappear when a later menu build adds button 5.
+
+The local demo test simulates a full category and recovery. You do not
+need to install extra mods to fill the menu. A rejected registration can
+mean that another plugin owns button 5. The demo hides the extra control
+in this case and when it cannot confirm the result. Extenders before 1.29
+omit the new report.
+
 ## Road tests for 1.28.0
 
 Use a disposable republic. The demo changes the Roads menu. Shortcuts
@@ -9,7 +32,7 @@ activate real road tools. A click on the map can start construction.
 
 1. Enable Vanilla UI Extender and Vanilla UI Extender Demo in TesmioLoader.
    For the first test use only these two plugins. Keep all required save dependencies.
-   Start the game. Check for both versions 1.28.0 in the loader log.
+   Start the game. Check for version 1.28.0 or later of both plugins in the loader log.
 2. Load the republic. Look near the top centre of the map. The dark demo
    panel must show **Tool none** when no game tool is selected.
 3. Open **Roads / vehicles → Roads**. Check that **Before** and **After**

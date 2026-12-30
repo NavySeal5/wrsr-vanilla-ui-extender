@@ -46,6 +46,7 @@ struct Choice {
     void (*click)(void*){};
     void* context{};
     int parentIndex{};
+    int result=VUE_MENU_BUILD_FAILED;
 };
 static_assert(offsetof(Choice,tool)==0);
 // The handle is the registration index plus one. Only the game owns
@@ -61,6 +62,7 @@ struct NativeChoice {
 };
 struct Button {
     int firstChoice{},choiceCount{};
+    int result=VUE_MENU_BUILD_FAILED;
     Tool tool;
     const Category* category{};
     int nativeTitle{},position{};
@@ -95,6 +97,7 @@ struct Hidden {
     const Category* category{};
     char button[64]{};
     bool removed{};
+    int result=VUE_MENU_BUILD_FAILED;
 };
 struct NewCategory {
     Category category{};
@@ -137,9 +140,12 @@ struct Registry {
     // Both arrays can move during registration. Keep indices until the
     // registry is sealed and the game can use stable tool addresses.
     static constexpr unsigned maxChoicesPerButton=128;
+    static constexpr unsigned maxChoiceColumns=12,maxChoiceRows=12;
     std::vector<Button> buttons;
     std::vector<Choice> choices;
     std::vector<NativeChoice> edits;
+    // Built on the first result query after registration has closed.
+    std::vector<const Tool*> resultIndex;
     bool sealed{};
     PushChoice pushChoice{};
     Button* findButton(const char* id){
@@ -199,9 +205,9 @@ struct Registry {
     // The choices must fill 1..12 complete rows of 2..12 columns.
     Button* columnTarget(const char* id,unsigned columns){
         auto b=groupTarget(id);
-        if(!b||columns<2||columns>12)return nullptr;
+        if(!b||columns<2||columns>maxChoiceColumns)return nullptr;
         unsigned n=unsigned(b->choiceCount);
-        return !(n%columns)&&n/columns<=12?b:nullptr;
+        return !(n%columns)&&n/columns<=maxChoiceRows?b:nullptr;
     }
     bool setColumns(const char* id,unsigned columns){
         auto b=columnTarget(id,columns);
@@ -361,7 +367,11 @@ struct Registry {
         if(live&&live->tool==tool)live->tool=face;
         return face;
     }
-    struct BuildingChoice {const Category* category;char asset[128];};
+    struct BuildingChoice {
+        const Category* category;
+        char asset[128];
+        int result=VUE_MENU_TARGET_MISSING;
+    };
     std::vector<BuildingChoice> exclusions;
     bool addExclusion(const char* key,const char* asset){
         const auto category=key?lookup(key):nullptr;
@@ -380,31 +390,37 @@ struct Registry {
         for(const auto& e:exclusions)if(e.category==&category)return true;
         return false;
     }
+    // A skipped group can still contain a requested asset.
+    void filterFailed(const Category& category){
+        for(auto& e:exclusions)if(e.category==&category)e.result=VUE_MENU_BUILD_FAILED;
+    }
     // 91380 appends borrowed Tool pointers after the native buttons exist.
     // Keep the parent and the allocation. Only the logical end moves.
     template<class Readable,class Writable,class ReadAsset>
     int filterChoices(const Category& category,Item& item,Readable readable,Writable writable,ReadAsset readAsset){
         auto& v=item.choices;
-        if(!item.tool||owner(item.tool)||v.begin==v.end)return 0;
-        if(!v.begin||v.begin%8||v.end<v.begin||v.end>v.limit||
+        if(owner(item.tool)||v.begin==v.end)return 0;
+        if(!item.tool||!v.begin||v.begin%8||v.end<v.begin||v.end>v.limit||
            (v.end-v.begin)%8||v.end-v.begin>32768*8||!readable(v.begin,v.end-v.begin))return -1;
         auto tools=reinterpret_cast<Tool**>(v.begin);
         const auto count=(v.end-v.begin)/sizeof(Tool*);
+        if(std::find(tools,tools+count,item.tool)==tools+count||
+           std::find(tools,tools+count,nullptr)!=tools+count)return -1;
         if(count<2)return 0;
-        if(std::find(tools,tools+count,item.tool)==tools+count)return -1;
         size_t kept=0;
         for(size_t i=0;i<count;++i){
             auto tool=tools[i];
-            bool remove=false;
+            BuildingChoice* remove=nullptr;
             char id[128]{};
             if(tool&&tool!=item.tool&&readAsset(tool,id)&&memchr(id,0,sizeof id)){
-                for(const auto& e:exclusions)
-                    if(e.category==&category&&!strcmp(e.asset,id)){remove=true;break;}
+                for(auto& e:exclusions)
+                    if(e.category==&category&&!strcmp(e.asset,id)){remove=&e;break;}
             }
             if(remove){
                 // Check both destinations at the first match, before any changes.
                 if(kept==i&&(!writable(reinterpret_cast<uintptr_t>(&v.end),sizeof v.end)||
                              !writable(v.begin,v.end-v.begin)))return -1;
+                if(remove->result!=VUE_MENU_BUILD_FAILED)remove->result=VUE_MENU_HIDDEN;
                 continue;
             }
             if(kept!=i)tools[kept]=tool;
@@ -508,12 +524,20 @@ struct Registry {
         // The game owns these textures. Draw at RVA 0x3A15A0 loads the
         // icon only when the pointer is null. Tools survive world reloads.
         for(auto& b:buttons){
+            b.result=VUE_MENU_BUILD_FAILED;
             b.showActive(false);
             b.tool.texture=b.alternateTexture=nullptr;
             b.forgetChoice();
         }
-        for(auto& choice:choices)choice.tool.texture=nullptr;
-        for(int i=0;i<hiddenCount;++i)hidden[i].removed=false;
+        for(auto& choice:choices){
+            choice.result=VUE_MENU_BUILD_FAILED;
+            choice.tool.texture=nullptr;
+        }
+        for(int i=0;i<hiddenCount;++i){
+            hidden[i].removed=false;
+            hidden[i].result=VUE_MENU_BUILD_FAILED;
+        }
+        for(auto& e:exclusions)e.result=VUE_MENU_TARGET_MISSING;
         cancelDraw();
     }
     void seal(){
@@ -661,7 +685,11 @@ struct Registry {
                 if(missing)missing(category.key,button.tool.name);
             }
         }
-        if(!complete)return -2;
+        if(!complete){
+            for(int h=0;h<hiddenCount;++h)
+                if(hidden[h].category==&category)hidden[h].result=VUE_MENU_KEPT;
+            return -2;
+        }
         int removed=0;
         for(int h=0;h<hiddenCount;++h){
             if(hidden[h].category!=&category)continue;
@@ -669,9 +697,13 @@ struct Registry {
             while(i<n&&(!entries[i].tool||owner(entries[i].tool)||
                         strncmp(entries[i].tool->name,hidden[h].button,sizeof(Tool::name))))++i;
             // The category keeps at least one button.
-            if(i==n||n==1)continue;
+            if(i==n||n==1){
+                hidden[h].result=i==n?VUE_MENU_TARGET_MISSING:VUE_MENU_KEPT;
+                continue;
+            }
             destroy(entries+i);
             hidden[h].removed=true;
+            hidden[h].result=VUE_MENU_HIDDEN;
             memmove(entries+i,entries+i+1,(n-i-1)*sizeof(Item));
             entries[n-1]={}; // Ownership moved to the preceding slot.
             --n;++removed;
@@ -705,7 +737,12 @@ struct Registry {
         auto entries=reinterpret_cast<Item*>(items.begin);
         // On a second pass the game list already includes the plugin buttons.
         for(int i=0;i<n;++i)if(owner(entries[i].tool))return 0;
-        if(n+requested>maxCategoryItems)return -1;
+        if(n+requested>maxCategoryItems){
+            for(auto& b:buttons)if(b.category==&category)b.result=VUE_MENU_CATEGORY_FULL;
+            return -1;
+        }
+        for(auto& b:buttons)
+            if(b.category==&category&&b.nativeTitle)b.result=VUE_MENU_SECTION_MISSING;
         int added=0;
         for(int j=0;j<sections;++j){
             int start=j?stops[j-1]:0;
@@ -713,7 +750,10 @@ struct Registry {
             if(!length)continue;
             int here=0;
             for(auto& b:buttons){
-                if(b.category!=&category||!b.nativeTitle||b.nativeTitle!=names[j]||b.position>length)continue;
+                if(b.category!=&category||!b.nativeTitle||b.nativeTitle!=names[j])continue;
+                if(b.position>length){b.result=VUE_MENU_POSITION_INVALID;continue;}
+                // Confirm insertion only after all mods and filters have run.
+                b.result=VUE_MENU_BUILD_FAILED;
                 int gap=b.position<0?length:b.position;
                 int at=start+gap+here;
                 // At the end, inherit flags from the same section.

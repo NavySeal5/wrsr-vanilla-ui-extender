@@ -174,6 +174,47 @@ typedef enum TsmNativeChoiceStatus {
     VUE_CHOICE_UNKNOWN=0, VUE_CHOICE_PENDING=1, VUE_CHOICE_APPLIED=2,
     VUE_CHOICE_MISSING=3, VUE_CHOICE_CONFLICT=4, VUE_CHOICE_FULL=5, VUE_CHOICE_INVALID=6
 } TsmNativeChoiceStatus;
+typedef enum TsmMenuStatus {
+    VUE_MENU_UNKNOWN=0, VUE_MENU_PENDING=1, VUE_MENU_PRESENT=2,
+    VUE_MENU_CATEGORY_MISSING=3, VUE_MENU_CATEGORY_FULL=4,
+    VUE_MENU_SECTION_MISSING=5, VUE_MENU_POSITION_INVALID=6,
+    VUE_MENU_BUILD_FAILED=7, VUE_MENU_CONFLICT=8, VUE_MENU_HIDDEN=9,
+    VUE_MENU_TARGET_MISSING=10, VUE_MENU_KEPT=11
+} TsmMenuStatus;
+// Since 1.29. Stable keys for getCapability. Do not infer support from key order.
+// A feature describes the installed service. Registration can still fail.
+typedef enum TsmVueCapability {
+    VUE_FEATURE_CONSTRUCTION_ITEMS=1, VUE_FEATURE_NATIVE_SECTIONS=2,
+    VUE_FEATURE_CUSTOM_CATEGORIES=3, VUE_FEATURE_CHOICES=4,
+    VUE_FEATURE_CHOICE_COLUMNS=5, VUE_FEATURE_REMEMBER_CHOICE=6,
+    VUE_FEATURE_ACTIVE_ICON=7, VUE_FEATURE_DEFERRED_CLICKS=8,
+    VUE_FEATURE_HIDE_NATIVE=9, VUE_FEATURE_HIDE_BUILDING_CHOICE=10,
+    VUE_FEATURE_REPUBLIC_RESET=11, VUE_FEATURE_NATIVE_TOOL_QUERIES=12,
+    VUE_FEATURE_CONSTRUCTION_DRAW=13, VUE_FEATURE_ROAD_SELECTION=14,
+    VUE_FEATURE_NATIVE_TOOL_ICONS=15, VUE_FEATURE_NATIVE_CHOICE_EDITS=16,
+    VUE_FEATURE_MENU_RESULTS=17, VUE_FEATURE_SIDEBAR_ACTIONS=18,
+    VUE_FEATURE_PLACE_ACTIONS=19, VUE_FEATURE_PLACE_TABS=20,
+    VUE_FEATURE_MAIN_MENU_ACTIONS=21, VUE_FEATURE_SPEED_BUTTONS=22,
+    VUE_FEATURE_BUILDING_SECTIONS=23, VUE_FEATURE_BUILDING_PLACEMENT=24,
+    VUE_FEATURE_BUILDING_ACTIONS=25, VUE_FEATURE_TEXTURES=26,
+    VUE_FEATURE_MAP_LAYERS=27, VUE_FEATURE_PROBLEM_REPORTS=28,
+    VUE_FEATURE_ICON_PATHS=29, VUE_FEATURE_SATIETY_PANEL=30, // Retired. Returns 0.
+
+    VUE_LIMIT_CATEGORY_ITEMS=101, VUE_LIMIT_CUSTOM_CATEGORIES=102,
+    VUE_LIMIT_SHARED_BUTTONS=103, VUE_LIMIT_CHOICES_PER_BUTTON=104,
+    VUE_LIMIT_SHARED_CHOICES=105, VUE_LIMIT_CHOICE_COLUMNS=106,
+    VUE_LIMIT_CHOICE_ROWS=107, VUE_LIMIT_NATIVE_GROUP_CHOICES=108,
+    VUE_LIMIT_HIDDEN_BUTTONS=109, VUE_LIMIT_RESET_LISTENERS=110,
+    VUE_LIMIT_DRAW_LISTENERS=111, VUE_LIMIT_MENU_LISTENERS=112,
+    VUE_LIMIT_TEXTURES=113, VUE_LIMIT_ICON_IDS=114,
+    VUE_LIMIT_MAP_LAYERS=115, VUE_LIMIT_PROBLEM_REPORTS=116,
+    VUE_LIMIT_BUILDING_SECTIONS=117, VUE_LIMIT_BUILDING_ACTIONS=118,
+    VUE_LIMIT_SIDEBAR_ACTIONS=119, VUE_LIMIT_MAIN_MENU_ACTIONS=120,
+    VUE_LIMIT_SPEED_BUTTONS=121, VUE_LIMIT_PANEL_ENTRIES=122,
+    VUE_LIMIT_LINES_ENTRIES=123, VUE_LIMIT_MINIMAP_ENTRIES=124,
+    VUE_LIMIT_SETTINGS_ENTRIES=125
+} TsmVueCapability;
+enum { VUE_NO_FIXED_LIMIT=-1 };
 typedef struct TsmVanillaUIExtenderApi {
     unsigned structSize;
     // Since 1.26.4, construction buttons and choices run onClick after the
@@ -272,4 +313,16 @@ typedef struct TsmVanillaUIExtenderApi {
     int (*addNativeChoice)(const char* category,const char* parent,const TsmVanillaUIExtenderChoice* choice,int position);
     int (*hideNativeChoice)(const char* category,const char* parent,const char* child);
     int (*getNativeChoiceStatus)(int handle); // TsmNativeChoiceStatus for the current menu.
+    // Since 1.29. Pass one TsmVueCapability. Returns 0 for unknown or unsupported,
+    // 1 for a supported feature, or the maximum for a limit (VUE_NO_FIXED_LIMIT
+    // if there is no fixed maximum). Does not reserve slots or install hooks.
+    int (*getCapability)(int key);
+    // Since 1.29. Results for the last completed construction menu, as TsmMenuStatus.
+    // Check only accepted registrations. Use getNativeChoiceStatus for dropdown edits.
+    int (*getItemStatus)(const char* id); // Button or registerChoices child.
+    int (*getHiddenStatus)(const char* category,const char* button); // hideNative.
+    int (*getBuildingChoiceStatus)(const char* category,const char* asset); // hideBuildingChoice.
+    // Register at startup. Up to 32 unique listener IDs (1..63 bytes).
+    // Query results in callback(data). Use registerRepublicReset to clear a fallback on exit.
+    int (*registerMenuRebuilt)(const char* id,void (*callback)(void*),void* data);
 } TsmVanillaUIExtenderApi;

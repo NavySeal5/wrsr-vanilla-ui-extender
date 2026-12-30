@@ -60,6 +60,8 @@ static void panelPrint(void*,void*,float,float,unsigned,const wchar_t* format,..
     va_end(args);
 }
 static void (*resetMap)(void*);
+static void (*resetMenu)(void*),(*rebuilt)(void*);
+static unsigned apiSize=sizeof(TsmVanillaUIExtenderApi);
 static const void* consume(const char* name,unsigned version){
     assert(!strcmp(name,TSM_SERVICE_VANILLA_UI_EXTENDER)&&version==1);
     static TsmVanillaUIExtenderApi api{sizeof(api),[](const TsmVanillaUIExtenderItem* p){return int(registry.add(p));},
@@ -101,6 +103,7 @@ static const void* consume(const char* name,unsigned version){
         return 7;
     };
     api.registerRepublicReset=[](const char* id,void (*reset)(void*),void* data){
+        if(!strcmp(id,"vue_demo.menu")){resetMenu=reset;return 1;}
         if(!strcmp(id,"vue_demo.roads")){roadReset=reset;return 1;}
         assert(!strcmp(id,"vue_demo.map")&&reset&&!data);
         resetMap=reset;
@@ -125,7 +128,7 @@ static const void* consume(const char* name,unsigned version){
         SetEvent(reportDone);
         return 1;
     };
-    api.structSize=available&&legacy?unsigned(offsetof(TsmVanillaUIExtenderApi,registerBuildingSectionAt)):sizeof(api);
+    api.structSize=available&&legacy?unsigned(offsetof(TsmVanillaUIExtenderApi,registerBuildingSectionAt)):apiSize;
     return available?&api:nullptr;
 }
 // A canvas that records the calls of the demo.
@@ -364,6 +367,10 @@ static void testMap(const TsmBuildingSection& details){
 }
 // The test must not open a window. Replace the MessageBoxW import of the demo.
 static int WINAPI fakeMessageBox(HWND,const wchar_t* text,const wchar_t*,UINT){
+    if(wcsstr(text,L"5   Plumbing / Water")==text){
+        SetEvent(reportDone);
+        return IDOK;
+    }
     assert(!wcscmp(text,L"You opened this dialog from the main menu."));
     ++dialogCount;
     return IDOK;
@@ -422,7 +429,7 @@ static void startDemo(TsmPluginStartFn start,bool oldApi,const TsmVanillaUIExten
     sidebar={};
     for(auto& place:places)place={};
     menuEntry={};
-    resetMap=nullptr;
+    resetMap=resetMenu=rebuilt=nullptr;
     legacy=oldApi;
     registered=actions=textureCount=layerCount=iconCount=0;
     logged.clear();
@@ -633,6 +640,81 @@ static void testRoads(TsmPluginStartFn start){
     assert(panel.find(L"Before 0    After 0    Errors 0")!=panel.npos&&panel.find(L"Last ")==panel.npos);
     puts("PASS native road panel, draw order, shortcuts, blocked selection, icon states, edits and reset");
 }
+static void testMenuResults(TsmPluginStartFn start){
+    using Api=TsmVanillaUIExtenderApi;
+    auto a=const_cast<Api*>(static_cast<const Api*>(consume(TSM_SERVICE_VANILLA_UI_EXTENDER,1)));
+    static int limit=VUE_NO_FIXED_LIMIT,status=VUE_MENU_PENDING,queries,fallbacks;
+    static bool press;
+    a->getCapability=[](int key)->int{
+        ++queries;
+        if(key==VUE_LIMIT_CHOICES_PER_BUTTON)return 128;
+        if(key==VUE_LIMIT_SHARED_CHOICES)return limit;
+        assert(key==VUE_FEATURE_MENU_RESULTS);
+        return 1;
+    };
+    a->getItemStatus=[](const char* id){assert(!strcmp(id,"vue_demo_5"));return status;};
+    a->registerMenuRebuilt=[](const char* id,void(*fn)(void*),void*){
+        assert(!strcmp(id,"vue_demo.menu")&&fn);
+        rebuilt=fn;
+        return 1;
+    };
+    TsmCanvas c=canvas;
+    c.button=[](const TsmCanvas*,float,float,float,float,const wchar_t* label){
+        if(wcscmp(label,L"Open demo button 5"))return 0;
+        ++fallbacks;
+        return int(press);
+    };
+    TsmPlaceFrame f{};
+    f.structSize=sizeof f;f.scale=1;f.place=VUE_ECONOMY;f.print=panelPrint;f.canvas=&c;
+    auto render=[&](bool fallback){
+        panel.clear();
+        fallbacks=0;
+        auto& tab=places[VUE_ECONOMY].entries.actions[0];
+        tab.draw(&f,tab.context);
+        assert(fallbacks==int(fallback));
+    };
+    apiSize=unsigned(offsetof(Api,getCapability)); // 1.28 has no query fields.
+    startDemo(start,false);
+    render(false);
+    assert(!queries&&!rebuilt&&panel.find(L"Menu builds")==panel.npos);
+    apiSize=unsigned(offsetof(Api,getItemStatus));
+    limit=128;
+    startDemo(start,false);
+    render(false);
+    assert(!rebuilt&&panel.find(L"Shared choices    128")!=panel.npos);
+    apiSize=sizeof(Api);
+    limit=VUE_NO_FIXED_LIMIT;
+    TsmVanillaUIExtenderItem other{sizeof other,"vue_demo_5","water","other",L"Other",
+        "gui/other.png",1,1,[](void*){},nullptr};
+    startDemo(start,false,&other);
+    render(false);
+    assert(!rebuilt&&panel.find(L"Registration rejected")!=panel.npos);
+    startDemo(start,false);
+    render(false);
+    assert(resetMenu&&rebuilt&&panel.find(L"Choices per button 128")!=panel.npos);
+    assert(panel.find(L"Shared choices    No fixed limit")!=panel.npos);
+    assert(panel.find(L"Menu builds 0    Button 5    Pending")!=panel.npos);
+    status=VUE_MENU_CATEGORY_FULL;
+    rebuilt(nullptr);
+    ResetEvent(reportDone);
+    press=true;
+    render(true);
+    press=false;
+    assert(WaitForSingleObject(reportDone,5000)==WAIT_OBJECT_0);
+    assert(panel.find(L"Category full")!=panel.npos&&logged.find("clicked vue_demo_5")!=logged.npos);
+    resetMenu(nullptr);
+    render(false);
+    status=VUE_MENU_PRESENT;
+    rebuilt(nullptr);
+    render(false);
+    assert(panel.find(L"Menu builds 2    Button 5    Present")!=panel.npos);
+    for(int value:{VUE_MENU_UNKNOWN,VUE_MENU_CONFLICT,VUE_MENU_BUILD_FAILED}){
+        status=value;
+        rebuilt(nullptr);
+        render(false);
+    }
+    puts("PASS capability limits, older tables, duplicate IDs, menu fallback action, recovery and reset");
+}
 int main(){
     testMeter();
     reportDone=CreateEventW(nullptr,TRUE,FALSE,nullptr);
@@ -679,5 +761,6 @@ int main(){
     puts("PASS same construction menu and choices in both Dam registration orders");
     testReport(dll);
     testRoads(start);
+    testMenuResults(start);
     CloseHandle(reportDone);
 }

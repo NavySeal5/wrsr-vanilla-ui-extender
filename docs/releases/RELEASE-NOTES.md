@@ -1,4 +1,24 @@
-# Vanilla UI Extender 1.28.0
+# Vanilla UI Extender 1.29.0
+
+Plugins can check [features and limits](../api/CAPABILITIES.md) during
+startup. The extender now reports [construction menu results](../api/MENU-RESULTS.md)
+after each build. A plugin can show an alternative control when a full
+category prevents insertion and remove it when the button returns.
+
+The [demo](../testing/DEMO.md) shows the choice limits, build count and
+placement of button 5 on **Economy and trade → E**. The service stays at
+version 1. Check the table size before use.
+
+### Verification of 1.29.0
+
+The x64 builds use Visual Studio 2022 and TesmioLoader API 4. All 15
+extender test programs, the staging checks and all 15 demo checks passed.
+The tests include a 1.28 table, two groups of 128 choices, a category that
+fills and later recovers, partial removals and a load during notification.
+The player confirmed that the manual installation worked. The loader log
+showed button 5 on all three menu builds. See the [1.29.0 test results](TEST-RESULTS-1.29.0.md).
+
+## Version 1.28.0
 
 Mods can add choices to a game dropdown, hide individual choices and check
 the result after a menu build. They can identify the selected game tool,

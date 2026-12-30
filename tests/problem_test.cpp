@@ -21,7 +21,8 @@ static_assert(offsetof(TsmVanillaUIExtenderApi,setActiveIcon)==offsetof(TsmVanil
 static_assert(offsetof(TsmVanillaUIExtenderApi,setActiveIcon)+8==offsetof(TsmVanillaUIExtenderApi,registerRepublicReset));
 static_assert(offsetof(TsmVanillaUIExtenderApi,registerRepublicReset)+8==offsetof(TsmVanillaUIExtenderApi,hideBuildingChoice));
 static_assert(offsetof(TsmVanillaUIExtenderApi,hideBuildingChoice)+8==offsetof(TsmVanillaUIExtenderApi,enableNativeTools));
-static_assert(offsetof(TsmVanillaUIExtenderApi,enableNativeTools)+11*8==sizeof(TsmVanillaUIExtenderApi));
+static_assert(offsetof(TsmVanillaUIExtenderApi,enableNativeTools)+11*8==offsetof(TsmVanillaUIExtenderApi,getCapability));
+static_assert(offsetof(TsmVanillaUIExtenderApi,getCapability)+5*8==sizeof(TsmVanillaUIExtenderApi));
 
 namespace {
 std::string logged;
