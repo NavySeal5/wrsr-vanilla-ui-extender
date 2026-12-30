@@ -173,18 +173,23 @@ DestroyItem itemDestructor(){
         "\xe8\xa8\x09\xf7\xff\x33\xc0\x48\x89\x43\x08\x48\x89\x43\x10\x48\x89\x43\x18\x48\x83\xc4\x20\x5b\xc3";
     return !memcmp(code,signature,sizeof signature-1)?reinterpret_cast<DestroyItem>(code):nullptr;
 }
-void extend(void* world){
-    registry.beginMenu();
+bool categoryList(void* world,List& categories){
     auto base=host->exeBase;
-    List categories{};
     if(world!=base+worldRva||
        !readField(reinterpret_cast<uintptr_t>(world)+0xc968,&categories,sizeof categories)||
        !categories.begin||categories.begin%8||categories.end<=categories.begin||
        categories.end>categories.limit||(categories.end-categories.begin)%0xb0||
        categories.end-categories.begin>128*0xb0||
        !host->readablePtr(reinterpret_cast<void*>(categories.begin),categories.end-categories.begin)){
-        host->log("Vanilla UI Extender invalid category list. Skipped menu extensions.");return;
+        host->log("Vanilla UI Extender invalid category list. Skipped menu extensions.");return false;
     }
+    return true;
+}
+void extend(void* world){
+    registry.beginMenu();
+    auto base=host->exeBase;
+    List categories{};
+    if(!categoryList(world,categories))return;
     auto readable=[](List v,size_t stride){
         return v.begin&&v.end>v.begin&&v.end<=v.limit&&v.end-v.begin<=maxCategoryItems*stride&&
                host->readablePtr(reinterpret_cast<void*>(v.begin),v.end-v.begin);
@@ -245,10 +250,57 @@ void extend(void* world){
     }
     if(total!=int(registry.buttons.size()))host->log("Vanilla UI Extender applied %d of %zu requests. Check available categories and sections.",total,registry.buttons.size());
 }
+// A choice array can cross a page boundary. Check each region without changing its protection.
+bool writableChoices(uintptr_t at,size_t size){
+    if(!at||!size||size>UINTPTR_MAX-at)return false;
+    const auto end=at+size;
+    while(at<end){
+        MEMORY_BASIC_INFORMATION m{};
+        if(!VirtualQuery(reinterpret_cast<const void*>(at),&m,sizeof m)||m.State!=MEM_COMMIT||
+           (m.Protect&PAGE_GUARD)||!(m.Protect&(PAGE_READWRITE|PAGE_WRITECOPY|
+                                                 PAGE_EXECUTE_READWRITE|PAGE_EXECUTE_WRITECOPY)))return false;
+        const auto next=reinterpret_cast<uintptr_t>(m.BaseAddress)+m.RegionSize;
+        if(next<=at)return false;
+        at=next;
+    }
+    return true;
+}
+void filterBuildings(void* world){
+    List categories{};
+    if(registry.exclusions.empty()||!categoryList(world,categories))return;
+    auto readable=[](uintptr_t at,size_t size){
+        return host->readablePtr(reinterpret_cast<void*>(at),size);
+    };
+    auto asset=[](Tool* tool,char (&id)[128]){
+        uintptr_t def{};
+        return readField(reinterpret_cast<uintptr_t>(tool)+0x48,&def,sizeof def)&&
+               def&&readField(def,id,sizeof id);
+    };
+    for(auto at=categories.begin;at<categories.end;at+=0xb0){
+        auto key=reinterpret_cast<const char*>(at);
+        auto category=memchr(key,0,64)?lookup(key):nullptr;
+        if(!category||!registry.filters(*category))continue;
+        auto list=*reinterpret_cast<const List*>(at+0x50);
+        if(!list.begin||list.begin%8||list.end<=list.begin||list.end>list.limit||
+           (list.end-list.begin)%sizeof(Item)||list.end-list.begin>maxCategoryItems*sizeof(Item)||
+           !readable(list.begin,list.end-list.begin)){
+            host->log("Vanilla UI Extender invalid building list in %s. Skipped.",key);
+            continue;
+        }
+        int removed=0,invalid=0;
+        for(auto pos=list.begin;pos<list.end;pos+=sizeof(Item)){
+            int result=registry.filterChoices(*category,*reinterpret_cast<Item*>(pos),readable,writableChoices,asset);
+            if(result<0)++invalid;
+            else removed+=result;
+        }
+        host->log("Vanilla UI Extender hid %d building choices in %s. Invalid groups skipped: %d",removed,key,invalid);
+    }
+}
 void finishMenu(void* world){
     if(world==host->exeBase+worldRva)republic.change(true);
     extend(world);
     previousFinish(world);
+    filterBuildings(world);
 }
 // A jump to fn near an E8 call at site. delta is the new operand of the call.
 bool makeRelay(unsigned char* site,const void* fn,LONG& delta){
@@ -636,6 +688,11 @@ int rememberChoice(const char* parent){
     if(verboseLogging)host->log("Vanilla UI Extender keeps the last choice on %s",parent);
     return 1;
 }
+int hideBuildingChoice(const char* category,const char* asset){
+    if(menuReady()&&registry.addExclusion(category,asset))return 1;
+    host->log("Vanilla UI Extender rejected a building filter. Check the menu bindings, category and asset ID.");
+    return 0;
+}
 int hideNative(const char* category,const char* button){
     const int before=registry.hiddenCount;
     if(!registry.addHidden(category,button)){
@@ -677,7 +734,7 @@ int retiredSatietyPanel(const wchar_t* (*)(double,void*),void*){
 }
 const TsmVanillaUIExtenderApi api{sizeof(api),registerItem,registerNative,registerCategoryItem,registerSidebarAction,registerChoices,registerPlaceAction,registerBuildingSection,registerBuildingSectionAt,registerPlaceTab,registerMainMenuAction,topbar::registerButtons,retiredSatietyPanel,buildingActions::registerAction,sizeof(TsmSpeedButton),
     canvas::registerTexture,mapLayer::registerLayer,problems::report,icons::useIcon,
-    setChoiceColumns,hideNative,rememberChoice,setActiveIcon,registerRepublicReset};
+    setChoiceColumns,hideNative,rememberChoice,setActiveIcon,registerRepublicReset,hideBuildingChoice};
 }
 extern "C" float sectionVisible(unsigned index){return building::visibleBlock(index);}
 extern "C" void listHeading(unsigned index,void* context,unsigned char* window,float* x,float* y,unsigned char* store){

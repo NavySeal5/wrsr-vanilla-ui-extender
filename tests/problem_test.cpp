@@ -19,7 +19,8 @@ static_assert(offsetof(TsmVanillaUIExtenderApi,hideNative)==offsetof(TsmVanillaU
 static_assert(offsetof(TsmVanillaUIExtenderApi,rememberChoice)==offsetof(TsmVanillaUIExtenderApi,hideNative)+8);
 static_assert(offsetof(TsmVanillaUIExtenderApi,setActiveIcon)==offsetof(TsmVanillaUIExtenderApi,rememberChoice)+8);
 static_assert(offsetof(TsmVanillaUIExtenderApi,setActiveIcon)+8==offsetof(TsmVanillaUIExtenderApi,registerRepublicReset));
-static_assert(offsetof(TsmVanillaUIExtenderApi,registerRepublicReset)+8==sizeof(TsmVanillaUIExtenderApi));
+static_assert(offsetof(TsmVanillaUIExtenderApi,registerRepublicReset)+8==offsetof(TsmVanillaUIExtenderApi,hideBuildingChoice));
+static_assert(offsetof(TsmVanillaUIExtenderApi,hideBuildingChoice)+8==sizeof(TsmVanillaUIExtenderApi));
 
 namespace {
 std::string logged;
@@ -257,7 +258,39 @@ void testMenu(){
     puts("PASS native menu without extra entries stays the same, and the builder shows reports");
 }
 }
+void choiceProtectionTests(){
+    SYSTEM_INFO info{};
+    GetSystemInfo(&info);
+    const size_t page=info.dwPageSize;
+    auto memory=static_cast<unsigned char*>(VirtualAlloc(nullptr,3*page,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
+    CHECK(memory);
+    Registry r;
+    CHECK(r.addExclusion("electric","123/control"));
+    r.seal();
+    Tool parent{"coal"},house{"control"},other{"foreign"};
+    auto choices=new(memory+2*page-2*sizeof(Tool*)) Tool*[3]{&parent,&house,&other};
+    auto start=reinterpret_cast<uintptr_t>(choices);
+    auto end=start+3*sizeof(Tool*);
+    auto item=new(memory) Item{&parent,{start,end,end}};
+    auto filter=[&](const char* category){
+        return r.filterChoices(*lookup(category),*item,[](uintptr_t,size_t){return true;},writableChoices,
+            [&](Tool* t,char (&id)[128]){strcpy_s(id,t==&house?"123/control":"456/control");return true;});
+    };
+    DWORD old{};
+    CHECK(VirtualProtect(memory+2*page,page,PAGE_READONLY,&old));
+    CHECK(filter("electric")==-1&&choices[1]==&house&&item->choices.end==end);
+    CHECK(VirtualProtect(memory+2*page,page,PAGE_READWRITE,&old));
+    CHECK(VirtualProtect(memory,page,PAGE_READONLY,&old));
+    CHECK(filter("electric")==-1&&choices[1]==&house&&item->choices.end==end);
+    CHECK(VirtualProtect(memory+page,2*page,PAGE_READONLY,&old));
+    CHECK(filter("terraintools")==0&&choices[1]==&house&&item->choices.end==end);
+    CHECK(VirtualProtect(memory,3*page,PAGE_READWRITE,&old));
+    CHECK(filter("electric")==1&&choices[1]==&other&&item->choices.end==end-sizeof(Tool*));
+    CHECK(VirtualFree(memory,0,MEM_RELEASE));
+    puts("PASS read-only choice storage, page boundary, unchanged group and writable retry");
+}
 int main(){
+    choiceProtectionTests();
     static TsmHost h{};
     h.log=logLine;h.readablePtr=readable;
     h.exeModule=GetModuleHandleW(nullptr);

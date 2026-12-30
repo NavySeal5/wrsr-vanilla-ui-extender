@@ -334,6 +334,59 @@ struct Registry {
         if(live&&live->tool==tool)live->tool=face;
         return face;
     }
+    struct BuildingChoice {const Category* category;char asset[128];};
+    std::vector<BuildingChoice> exclusions;
+    bool addExclusion(const char* key,const char* asset){
+        const auto category=key?lookup(key):nullptr;
+        if(sealed||!category||!asset||strlen(asset)>=128)return false;
+        const auto slash=strchr(asset,'/');
+        if(!slash||slash==asset||!slash[1]||strchr(slash+1,'/')||
+           asset[0]=='0'||asset+strspn(asset,"0123456789")!=slash)return false;
+        for(const auto& e:exclusions)
+            if(e.category==category&&!strcmp(e.asset,asset))return true;
+        BuildingChoice entry{category,{}};
+        strcpy_s(entry.asset,asset);
+        try {exclusions.push_back(entry);}catch(const std::bad_alloc&){return false;}
+        return true;
+    }
+    bool filters(const Category& category) const {
+        for(const auto& e:exclusions)if(e.category==&category)return true;
+        return false;
+    }
+    // 91380 appends borrowed Tool pointers after the native buttons exist.
+    // Keep the parent and the allocation. Only the logical end moves.
+    template<class Readable,class Writable,class ReadAsset>
+    int filterChoices(const Category& category,Item& item,Readable readable,Writable writable,ReadAsset readAsset){
+        auto& v=item.choices;
+        if(!item.tool||owner(item.tool)||v.begin==v.end)return 0;
+        if(!v.begin||v.begin%8||v.end<v.begin||v.end>v.limit||
+           (v.end-v.begin)%8||v.end-v.begin>32768*8||!readable(v.begin,v.end-v.begin))return -1;
+        auto tools=reinterpret_cast<Tool**>(v.begin);
+        const auto count=(v.end-v.begin)/sizeof(Tool*);
+        if(count<2)return 0;
+        if(std::find(tools,tools+count,item.tool)==tools+count)return -1;
+        size_t kept=0;
+        for(size_t i=0;i<count;++i){
+            auto tool=tools[i];
+            bool remove=false;
+            char id[128]{};
+            if(tool&&tool!=item.tool&&readAsset(tool,id)&&memchr(id,0,sizeof id)){
+                for(const auto& e:exclusions)
+                    if(e.category==&category&&!strcmp(e.asset,id)){remove=true;break;}
+            }
+            if(remove){
+                // Check both destinations at the first match, before any changes.
+                if(kept==i&&(!writable(reinterpret_cast<uintptr_t>(&v.end),sizeof v.end)||
+                             !writable(v.begin,v.end-v.begin)))return -1;
+                continue;
+            }
+            if(kept!=i)tools[kept]=tool;
+            ++kept;
+        }
+        if(kept==count)return 0;
+        v.end=v.begin+kept*sizeof(Tool*);
+        return int(count-kept);
+    }
     Hidden hidden[32]{};
     int hiddenCount{};
     bool addHidden(const char* category,const char* button){

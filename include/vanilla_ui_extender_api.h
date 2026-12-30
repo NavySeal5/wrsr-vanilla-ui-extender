@@ -248,4 +248,7 @@ typedef struct TsmVanillaUIExtenderApi {
     // menu rebuild and on return to the main menu. Clear transient data only.
     // Use a unique id (1..63 bytes). Limit 32. Returns 0 on failure.
     int (*registerRepublicReset)(const char* id,void (*reset)(void*),void* data);
+    // Since 1.27. Hide a Workshop choice in a native construction category.
+    // Use the full itemID/folder. The parent stays available. Call during startup.
+    int (*hideBuildingChoice)(const char* category,const char* asset);
 } TsmVanillaUIExtenderApi;

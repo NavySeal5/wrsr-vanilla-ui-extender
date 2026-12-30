@@ -1,4 +1,4 @@
-# Vanilla UI Extender 1.26.6
+# Vanilla UI Extender 1.27.0
 
 Vanilla UI Extender lets TesmioLoader plugins add controls to the game
 interface of **Workers & Resources: Soviet Republic**. For example, a transport
@@ -20,7 +20,7 @@ actions. It also creates any separate windows that it needs.
 | Location | Capabilities | Guide |
 | --- | --- | --- |
 | Main menu and left sidebar | Insert a menu entry or add a [sidebar button](#add-a-sidebar-button) that runs an action. | [Add an entry above Quit](docs/examples/FIRST-PLUGIN.md) |
-| Construction menu | Add categories, sections and tools. Insert or replace a game button. Group choices and remember the last selection. | [Add two choices to Roads](docs/examples/CONSTRUCTION.md) |
+| Construction menu | Add categories, sections and tools. Insert or replace a game button. Group choices and remember the last selection. Hide individual Workshop buildings. | [Add two choices to Roads](docs/examples/CONSTRUCTION.md) |
 | Game panels | Add buttons or tabs to [five panels](docs/api/README.md#extra-buttons), including Economy and trade. The minimap and in-game Settings accept buttons only. | [Make a load calculator](docs/examples/PANEL-TAB.md) |
 | Building windows | Filter actions by building type. Put a collapsible section next to an existing section. | [Show coordinates after Storage](docs/examples/BUILDING-SECTION.md) |
 | Map | Draw lines, images and text above or below the interface. Convert map positions to screen positions as the camera moves. | [Mark a building on the map](docs/examples/MAP-LAYER.md) |
@@ -34,9 +34,8 @@ in the main menu.
 ## Installation and updates
 
 Use the 64-bit game **1.2.0.9** (Steam build **26953348**) and **TesmioLoader
-API 4**. The development installation uses TesmioLoader 0.4.6. This is a
-[local test build](docs/releases/RELEASE-NOTES.md). The Workshop installation
-test is still pending.
+API 4**. The development installation uses TesmioLoader 0.4.6.
+See the [release notes](docs/releases/RELEASE-NOTES.md) for changes and test results.
 
 1. Close the game. Choose one installation method.
    - For **Steam Workshop**, use a loader that reads Workshop plugins.
@@ -48,7 +47,7 @@ test is still pending.
      in the game folder. To update, close the game and replace only the DLL.
 2. Enable the extender and the dependent mods in the launcher.
 3. Restart the game. Check `tesmioloader/tesmioloader.log` for
-   `plugin Vanilla UI Extender 1.26.6 from <path>`.
+   `plugin Vanilla UI Extender 1.27.0 from <path>`.
 
 A manual DLL has priority. To use the Workshop copy, close the game and move
 the manual DLL out of `tesmioloader/plugins/`.
@@ -63,7 +62,8 @@ Unsubscribe or remove the manual DLL and its INI file. Restart the game.
 ### Logging
 
 The extender always logs the setting, warnings, errors, problem reports
-and hook chains. To include icon paths, successful registrations and menu
+and hook chains. It also logs how many Workshop building choices it hides.
+To include icon paths, successful registrations and other menu
 changes, set `VerboseLogging=1` under `[Logging]` in `VanillaUIExtender.ini`
 beside the active DLL. Restart the game. The default is `0`. A missing
 file, a missing key or an invalid value also gives `0`.

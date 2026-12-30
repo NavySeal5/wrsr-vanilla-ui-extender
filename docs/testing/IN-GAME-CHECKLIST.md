@@ -1,10 +1,10 @@
-# In-game checklist for Vanilla UI Extender 1.26.6
+# In-game checklist for Vanilla UI Extender 1.27.0
 
 Do the game starts in the sequence A, B, C. Do the line load test in section 5 in game start A.
 Write the results in the table at the end. Section 5 has its own table.
 
 ## 1. Preparation
-Close the game. Use version 1.26.6 of both the extender and the demo.
+Close the game. Use version 1.27.0 of both the extender and the demo.
 If the test build is already installed, start at **Launcher settings** below.
 Use `./scripts/prepare_test.ps1 -Check` for a read-only check of the installed files.
 The commands below use the game folder `D:\SteamLibrary\steamapps\common\SovietRepublic`.
@@ -315,7 +315,7 @@ The plan gives no pass limit. You decide if the frame time is acceptable.
 [ ] Acceptable  [ ] Not acceptable
 
 ## 6. Results
-Check for game version 1.2.0.9 in the main menu. Check the loader log for version 1.26.6
+Check for game version 1.2.0.9 in the main menu. Check the loader log for version 1.27.0
 of **Vanilla UI Extender** and **Vanilla UI Extender Demo**. Record the actual versions.
 Include the other plugin versions, DLC and window mode in the notes.
 
@@ -341,7 +341,8 @@ Use an isolated installation for each test. Keep the development folders intact.
       Reverse the plugin order and repeat the test.
 - [ ] Enable the demo, set `VerboseLogging=0` and restart. Load a republic.
       Check for the setting and hook chains in the log. Check that the extender
-      omits successful icon paths, registrations and menu counts. Run A1 and
+      omits successful icon paths, registrations and general menu counts.
+      Building filter counts always appear when the filter runs. Run A1 and
       check that the log still contains the problem report.
 - [ ] Use a local test mod that replaces a native button. Omit a choice icon
       from its test folder. Check the log for the missing file. The native
@@ -356,3 +357,13 @@ Use an isolated installation for each test. Keep the development folders intact.
       republic and that dependent mods give the expected warnings.
 - [ ] Record enabled DLC, resolution, scale, loader options and all plugin versions.
       Record unavailable combinations as untested.
+
+## 8. Waterworks building choices
+
+Results for the manual installation on 2026-12-30 with game 1.2.0.9 and Vanilla UI Extender 1.27.0.
+The tested DLL had SHA-256 `7C9E374DA0B1529C06ADE059A2C09316F568D67D249AE7102C1FDFC83F41B99C`.
+
+- [x] Check the loader log for 10 hidden choices in `electric` and zero invalid groups.
+- [x] Check the active menu. All 10 control houses were absent. The seven other choices and the Dam button remained.
+- [x] Reload the republic. The player confirmed that reload worked.
+- [x] Place a dam. The player confirmed that placement worked.

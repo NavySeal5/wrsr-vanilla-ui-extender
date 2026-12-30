@@ -45,7 +45,37 @@ void activeIconTests(){
     assert(!tool->texture&&!strcmp(tool->icon,"gui/open.png"));
     puts("PASS active icons, texture reuse and map reload");
 }
+void buildingChoiceTests(){
+    Registry r;
+    Tool parent{"coal"},house{"control"},other{"foreign"},similar{"similar"};
+    Tool* choices[]={&parent,&house,&other,&similar,&house};
+    auto start=reinterpret_cast<uintptr_t>(choices);
+    Item item{&parent,{start,start+sizeof choices,start+sizeof choices}};
+    auto category=lookup("electric");
+    assert(category&&!r.addExclusion("electric","control"));
+    assert(r.addExclusion("electric","123/control")&&r.addExclusion("electric","123/control"));
+    assert(r.exclusions.size()==1);
+    auto accessible=[](uintptr_t,size_t){return true;};
+    auto read=[&](Tool* t,char (&id)[128]){
+        strcpy_s(id,t==&house?"123/control":t==&other?"456/control":"123/control2");
+        return true;
+    };
+    r.seal();
+    assert(!r.addExclusion("electric","123/extra"));
+    assert(!r.filterChoices(*lookup("terraintools"),item,accessible,accessible,read));
+    --item.choices.end;
+    assert(r.filterChoices(*category,item,accessible,accessible,read)==-1);
+    ++item.choices.end;
+    assert(r.filterChoices(*category,item,accessible,accessible,read)==2);
+    assert(item.tool==&parent&&choices[0]==&parent&&choices[1]==&other&&choices[2]==&similar);
+    assert(item.choices.end==start+3*sizeof(Tool*)&&item.choices.limit==start+sizeof choices);
+    assert(!r.filterChoices(*category,item,accessible,accessible,read));
+    choices[1]=&house;
+    item.choices.end=start+2*sizeof(Tool*);
+    assert(r.filterChoices(*category,item,accessible,accessible,read)==1&&item.choices.end==start+sizeof(Tool*));
+}
 int main(){
+    buildingChoiceTests();
     activeIconTests();
     columnTests();
     hideTests();

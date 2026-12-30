@@ -257,6 +257,25 @@ The extender logs incomplete requests. Set [VerboseLogging=1](../../README.md#lo
 to include the counts for successful menu changes. Custom sections follow
 the original sections. See [the demo](../testing/DEMO.md) for a working consumer.
 
+### Hide a Workshop building choice
+
+From version 1.27, call `hideBuildingChoice` during startup.
+
+```cpp
+if (api && api->structSize >= offsetof(TsmVanillaUIExtenderApi, hideBuildingChoice)
+                            + sizeof(api->hideBuildingChoice) && api->hideBuildingChoice) {
+    int accepted = api->hideBuildingChoice("electric", "9100000345/WaterworksDam");
+}
+```
+
+Use a native category and the full, case-sensitive asset ID (`itemID/folder`, up to 127 bytes).
+The function returns 1 for an accepted request, including a duplicate, and 0 for a rejected request.
+Acceptance does not confirm that the asset exists.
+After each menu build, the extender removes matching choices even if the replacement button is absent.
+The parent button, plugin buttons and building definitions stay available.
+The extender skips a group if it cannot write to the choice list or its end pointer.
+The loader log gives the removal and skip counts for each processed category.
+
 ### Hide a native button
 
 Version 1.23 adds `hideNative`. It removes one native button, with its choices,

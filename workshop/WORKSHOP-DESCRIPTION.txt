@@ -14,6 +14,7 @@ Vanilla UI Extender lets other mods add buttons, menus, information panels and m
 [*]Insert tools directly into existing construction menus.
 [*]Create expandable groups of tools that remember your last selection.
 [*]Replace standard construction buttons and show when a custom tool is active.
+[*]Hide individual Workshop buildings from a group and keep the other choices available.
 [*]Share construction categories and sections between different mods.
 [/list]
 
