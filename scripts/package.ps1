@@ -70,7 +70,7 @@ function New-ExtenderSources($Package,[string]$Sdk) {
     $sources = @(
         'LICENSE','README.md','VanillaUIExtender.ini','include/vanilla_ui_extender_api.h','include/buildmenu_api.h',
         'docs/INSTALL.txt','docs/releases/RELEASE-NOTES.md','docs/releases/TEST-RESULTS-1.28.0.md',
-        'docs/releases/TEST-RESULTS-1.29.0.md',
+        'docs/releases/TEST-RESULTS-1.29.0.md','docs/releases/TEST-RESULTS-1.29.2.md',
         'docs/testing/IN-GAME-CHECKLIST.md','docs/testing/DEMO.md',
         'docs/api/README.md','docs/api/BUILDING-LAYOUT.md','docs/api/CATEGORIES.md',
         'docs/api/SIDEBAR.md','docs/api/TOP_BAR.md','docs/api/DRAWING.md',
@@ -80,7 +80,7 @@ function New-ExtenderSources($Package,[string]$Sdk) {
         'scripts/stage.ps1','scripts/prepare_test.ps1',
         'demo/demo.cpp','demo/demo_load.h','demo/demo_icons.ps1','demo/roads.inl',
         'src/plugin.cpp','src/version.h','src/callbacks.h','src/icons.inl','src/problems.inl',
-        'src/construction/categories.h','src/construction/menu.h',
+        'src/construction/categories.h','src/construction/menu.h','src/construction/preview.inl',
         'src/construction/tools.inl','src/construction/control.inl','src/construction/native_choices.inl',
         'tests/tools_test.cpp','tests/control_test.cpp','tests/native_choices_test.cpp',
         'docs/api/NATIVE-TOOLS.md','docs/design/NATIVE-TOOLS.md',
@@ -112,10 +112,10 @@ function New-ExtenderSources($Package,[string]$Sdk) {
             }
             # Bundle only the unmodified header of the documented SDK revision.
             $header = Join-Path $Sdk 'tesmio_api.h'
-            if ((Get-FileHash -LiteralPath $header).Hash -eq '5DAAF51EC1F6A5F279868BB039F01719931DFBA0BE69312A75863073CEAC04A6') {
+            if ((Get-FileHash -LiteralPath $header).Hash -in @('5DAAF51EC1F6A5F279868BB039F01719931DFBA0BE69312A75863073CEAC04A6','33c9fae4acb1041708c7b1b4675b0eb4740f0af737e7a1968c0acb0c325fff3c')) {
                 [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,$header,'sdk/tesmio_api.h')
             } else {
-                Write-Warning 'Different TesmioLoader SDK. Supply that SDK separately when you rebuild the source.'
+                throw 'Use the documented TesmioLoader SDK for a release.'
             }
         } finally { $zip.Dispose() }
     } finally { $stream.Dispose() }

@@ -5,7 +5,15 @@ namespace {
 alignas(8) unsigned char image[0xae9000]{};
 auto testWorld=image+worldRva;
 Tool asphalt{},other{};
-void logLine(const char*,...){}
+int warnings{},readChecks{};
+char message[1024]{};
+void logLine(const char* fmt,...){
+    va_list args;
+    va_start(args,fmt);
+    vsnprintf(message,sizeof message,fmt,args);
+    va_end(args);
+    ++warnings;
+}
 void* observed{};
 int draws{};
 bool recordDraw(void*,Tool* tool,Tool**,float,float,float,int,bool,bool){
@@ -15,6 +23,200 @@ bool recordDraw(void*,Tool* tool,Tool**,float,float,float,int,bool,bool){
 }
 bool render(Tool& tool){
     return nativeControl::draw(recordDraw,testWorld,&tool,nullptr,0,0,1,0,true,false);
+}
+void reloadedIcon(){
+    nativeControl::checkTextures=true;
+    Tool edit{"editpaths"};
+    strcpy_s(edit.icon,"editor/tool_edit_paths.png");
+    uintptr_t stale=0xbf148a9300000000;
+    edit.texture=&stale;
+    registry.beginMenu();
+    int start=draws;
+    assert(render(edit)&&draws==start+1&&!observed&&!edit.texture);
+    assert(strstr(message,"invalid tool texture")&&strstr(message,"editpaths"));
+    void* methods[15]{};
+    methods[14]=reinterpret_cast<void*>(recordDraw);
+    auto table=methods;
+    edit.texture=&table;
+    assert(render(edit)&&observed==&table&&edit.texture==&table);
+    edit.flags[0]=1;
+    auto& panel=*reinterpret_cast<void**>(testWorld+0xb058);
+    panel=&stale;
+    registry.beginMenu();
+    assert(!render(edit)&&draws==start+2&&edit.texture==&table&&panel==&stale);
+    assert(strstr(message,"invalid panel texture"));
+    panel=&table;
+    assert(render(edit)&&observed==&table);
+    edit.texture=&stale;
+    edit.icon[0]=0;
+    assert(!render(edit)&&draws==start+3&&edit.texture==&stale);
+    assert(!nativeControl::canBind(nullptr));
+    methods[14]=&stale;
+    assert(!nativeControl::canBind(&table));
+    panel=nullptr;
+    puts("PASS stale tool texture reload, panel failure, valid method and missing path");
+}
+void texturePageChecks(){
+    nativeTools::count=0;
+    nativeControl::checkTextures=true;
+    engine=image;
+    static auto textures=static_cast<uintptr_t*>(VirtualAlloc(nullptr,4096,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
+    assert(textures);
+    auto table=reinterpret_cast<uintptr_t>(engine+0x188c58);
+    textures[0]=textures[1]=table;
+    auto& method=*reinterpret_cast<uintptr_t*>(table+0x70);
+    method=reinterpret_cast<uintptr_t>(engine+0x18b70);
+    static int pass;
+    previousConstruction=[](void*){
+        using nativeControl::canBind;
+        const int before=readChecks;
+        if(++pass==2){
+            // A new draw must query the page before reading either texture.
+            assert(!canBind(textures)&&readChecks==before+1);
+            return;
+        }
+        assert(canBind(textures)&&canBind(textures+1)&&readChecks==before+1);
+        auto saved=textures[1];
+        textures[1]=0;
+        assert(!canBind(textures+1));
+        textures[1]=saved;
+        auto& slot=*reinterpret_cast<uintptr_t*>(saved+0x70);
+        slot=0;
+        assert(!canBind(textures));
+        slot=reinterpret_cast<uintptr_t>(engine+0x18b70);
+        assert(canBind(textures)&&readChecks==before+1);
+        registry.beginMenu();
+        assert(canBind(textures)&&readChecks==before+2);
+    };
+    drawConstruction(testWorld);
+    DWORD old{};
+    assert(VirtualProtect(textures,4096,PAGE_READWRITE|PAGE_GUARD,&old));
+    drawConstruction(testWorld);
+    assert(VirtualProtect(textures,4096,PAGE_READWRITE,&old)&&(old&PAGE_GUARD));
+    drawConstruction(testWorld);
+    int before=readChecks;
+    assert(nativeControl::canBind(textures)&&readChecks==before+1&&pass==3);
+    assert(VirtualFree(textures,0,MEM_RELEASE));
+    engine=nullptr;
+    puts("PASS one page query per draw, live icon and method changes, menu reset and protected page");
+}
+void networkParts(){
+    using preview::Part;
+    static int transfers;
+    static unsigned char flag;
+    auto otherMod=+[](void* context,unsigned char clear){
+        assert(context==testWorld);
+        flag=clear;
+        ++transfers;
+    };
+    auto site=image+0x3360bf;
+    memcpy(site-2,"\x33\xd2\xe8\0\0\0\0\x33\xd2\x49\x8b\xce\xe8",13);
+    auto target=int32_t(reinterpret_cast<intptr_t>(otherMod)-reinterpret_cast<intptr_t>(site+5));
+    memcpy(site+1,&target,4);
+    memcpy(image+0x5abebe,"\x48\x2b\x0d\x53\x51\x43\x00",7);
+    memcpy(image+0x5ac384,"\x48\x2b\x0d\x1d\x4d\x43\x00",7);
+    memcpy(image+0x5b3d4c,"\x48\x8b\x84\x38\xc0\x00\x00\x00\x48\x8b\x98\x90\x01\x00\x00",15);
+    for(auto at:{0x3360bd,0x3360bf,0x3360c4,0x5abebe,0x5ac384,0x5b3d4c}){
+        image[at]^=1;
+        assert(!preview::route()&&!preview::previous&&!memcmp(site+1,&target,4));
+        image[at]^=1;
+    }
+    assert(preview::route()&&preview::previous==otherMod);
+    preview::Transfer wrapper{};
+    memcpy(&wrapper,image+0xaa0006,sizeof wrapper);
+    assert(wrapper==preview::transfer);
+    auto& parts=*reinterpret_cast<List*>(image+preview::partsRva);
+    auto& shadows=*reinterpret_cast<List*>(image+preview::shadowsRva);
+    auto& selected=*reinterpret_cast<Tool**>(testWorld+0xd4c8);
+    char asset[128]="DLC3_coal_processing";
+    Tool tool{"coal_processing"};
+    auto definition=asset;
+    memcpy(reinterpret_cast<unsigned char*>(&tool)+0x48,&definition,sizeof definition);
+    selected=&tool;
+    unsigned char data[0x228]{};
+    uintptr_t bounds[]{reinterpret_cast<uintptr_t>(data),reinterpret_cast<uintptr_t>(data+sizeof data)};
+    struct Mesh {unsigned char padding[0x190]; uintptr_t material;};
+    Mesh good{{},reinterpret_cast<uintptr_t>(bounds)},bad{{},0x3f800000b3000000};
+    Part entries[13]{},shadowEntries[4]{};
+    for(size_t i=0;i<std::size(entries);++i){
+        entries[i].mesh=reinterpret_cast<uintptr_t>(i==10||i==11?&bad:&good);
+        entries[i].colour=i<10?-1:0;
+        entries[i].node[0]=static_cast<unsigned char>(i);
+    }
+    entries[12].tint[3]=0.5f;
+    memcpy(shadowEntries,entries+9,sizeof shadowEntries);
+    auto span=[](auto& values){
+        auto p=reinterpret_cast<uintptr_t>(&values);
+        return List{p,p+sizeof values,p+sizeof values};
+    };
+    parts=span(entries);
+    shadows=span(shadowEntries);
+    int start=warnings;
+    republic.inRepublic=false;
+    wrapper(testWorld,0);
+    assert(transfers==1&&parts.end==parts.limit);
+    republic.inRepublic=true;
+    wrapper(testWorld,1);
+    assert(transfers==2&&flag==1&&parts.end==parts.limit);
+    wrapper(testWorld,0);
+    assert(transfers==3&&!flag&&warnings==start+1);
+    assert(strstr(message,"building=DLC3_coal_processing")&&strstr(message,"index=10"));
+    assert(parts.end==parts.begin+11*sizeof(Part)&&parts.limit==span(entries).limit);
+    assert(shadows.end==shadows.begin+2*sizeof(Part)&&shadows.limit==span(shadowEntries).limit);
+    assert(entries[9].node[0]==9&&!memcmp(entries+10,entries+12,sizeof(Part)));
+    assert(shadowEntries[0].node[0]==9&&!memcmp(shadowEntries+1,entries+12,sizeof(Part)));
+    assert(bad.material==0x3f800000b3000000&&selected==&tool);
+    // Reuse a mesh address in the next frame. Ignore a malformed list.
+    parts=span(entries);
+    --parts.end;
+    preview::transfer(testWorld,0);
+    assert(parts.end==parts.limit-1);
+    parts=span(entries);
+    bad.material=good.material;
+    preview::transfer(testWorld,0);
+    assert(parts.end==parts.limit);
+    bad.material=0;
+    entries[11].colour=-1;
+    preview::transfer(testWorld,0);
+    assert(parts.end==parts.limit&&warnings==start+1);
+    entries[11].colour=0;
+    registry.beginMenu();
+    preview::transfer(testWorld,0);
+    assert(parts.end==parts.limit-sizeof(Part)&&warnings==start+2&&transfers==7);
+    for(auto& part:entries)part.colour=0;
+    ++bounds[1];
+    preview::transfer(testWorld,0);
+    assert(parts.begin==parts.end&&shadows.begin==shadows.end&&transfers==8);
+    // Two meshes alternate. Recheck both on the next transfer, even if the
+    // addresses stay the same and only the material pointer changes.
+    --bounds[1];
+    bad.material=good.material;
+    for(size_t i=0;i<std::size(entries);++i)
+        entries[i].mesh=reinterpret_cast<uintptr_t>(i%2?&bad:&good);
+    parts=span(entries);
+    int before=readChecks;
+    preview::transfer(testWorld,0);
+    assert(parts.end==parts.limit&&readChecks==before+6);
+    bad.material=0;
+    before=readChecks;
+    preview::transfer(testWorld,0);
+    assert(parts.end==parts.begin+7*sizeof(Part)&&readChecks==before+4);
+    for(int i=0;i<7;++i)assert(entries[i].mesh==reinterpret_cast<uintptr_t>(&good));
+    // Eviction must only add checks. Include a null mesh in the first slot.
+    Mesh distinct[10]{};
+    entries[0].mesh=0;
+    for(int i=0;i<10;++i){
+        distinct[i].material=good.material;
+        entries[i+1].mesh=reinterpret_cast<uintptr_t>(&distinct[i]);
+    }
+    entries[11].mesh=entries[1].mesh;
+    entries[12].mesh=0;
+    parts=span(entries);
+    preview::transfer(testWorld,0);
+    assert(parts.end==parts.begin+11*sizeof(Part)&&entries[0].mesh==entries[10].mesh);
+    parts=shadows={};
+    selected=nullptr;
+    puts("PASS invalid network materials, matching shadows, frame reuse and transfer chain");
 }
 void selection(){
     using nativeControl::selectNativeTool;
@@ -156,7 +358,13 @@ int main(){
     TsmHost stub{};
     stub.exeBase=image;
     stub.log=logLine;
-    stub.readablePtr=[](const void*,size_t){return 1;};
+    stub.allocNear=[](unsigned char*,size_t){return image+0xaa0000;};
+    stub.readablePtr=[](const void* at,size_t size){
+        ++readChecks;
+        MEMORY_BASIC_INFORMATION region{};
+        return int(VirtualQuery(at,&region,sizeof region)&&region.State==MEM_COMMIT&&
+                   !(region.Protect&(PAGE_NOACCESS|PAGE_GUARD))&&size<=region.RegionSize);
+    };
     host=&stub;
     strcpy_s(asphalt.name,"road_asphalt");
     assert(nativeTools::addRecord(&asphalt));
@@ -164,4 +372,7 @@ int main(){
     iconsTest();
     mixedMenu();
     puts("PASS native road selection, restrictions, conflicts and temporary icons");
+    reloadedIcon();
+    texturePageChecks();
+    networkParts();
 }

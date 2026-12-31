@@ -1,8 +1,69 @@
-# In-game checklist for Vanilla UI Extender 1.29.0
+# In-game checklist for Vanilla UI Extender 1.29.2
 
 Start with the [limits and placement checks](DEMO.md#menu-limits-and-placement-results-for-1290).
 Repeat the [road tests](DEMO.md#road-tests-for-1280) to check compatibility.
-See the [1.29.0 results](../releases/TEST-RESULTS-1.29.0.md) for the completed manual test.
+See the [1.29.2 results](../releases/TEST-RESULTS-1.29.2.md) for the tests and the player report.
+
+## Construction tests after a reload
+
+Both reports on 31 December 2026 used game 1.2.0.9, Steam build 26953348,
+TesmioLoader 0.4.6 and extender 1.29.0. The game completed at least two
+loads in each session. Use a disposable republic for these tests.
+
+**Read-only check with Republic MCP.** In a new process with extender 1.29.0,
+the five game code checks and the engine check passed. The MoveNode 0.5.0
+record at DLL offset 73380 held `editpaths`. Its flag at +2B5 was zero.
+Its icon was `editor/tool_edit_paths.png`. The texture at +58 had the
+expected C3D method table. Ten footpath lamps were in the network list.
+All ten had colour −1. This sample cannot identify the next model in the
+earlier process. Module Framework 0.6.1 had changed from 9081DBB65EEF to
+C54C026A5426 between sessions. Record the active version for each new test.
+
+- [ ] With 1.29.2, open a large menu and change groups. Check the icons
+      before and after a reload. Repeat the preview tests below with a mix
+      of highlighted roads and footpaths. Compare frame times in the same view.
+
+### Coal processing plant at 09:18:23
+
+The player selected a plant for construction. The last tooltip was for
+`DLC3_coal_processing` at 09:18:21.949. The log does not confirm the click.
+The game had completed the second load at 09:18:02.175.
+
+The failure was in `C3D_MATERIAL::SaveOriginalValues` at `C3DDLL64.dll+9E1B0`.
+The game called it from 5B3D5E with material 3F800000B3000000.
+The index was 10 and the offset was 8C0 in the network model list at 9E1030.
+The log does not identify the model or the cause of the invalid address.
+
+Since version 1.29.1, the extender checks the source list at 9E1018 before the transfer at
+3360BF. It skips a model with an invalid material when the game requests
+a colour change. It also removes that mesh from the shadow list for this
+frame. The check cannot detect damage that occurs after the transfer.
+
+- [ ] Check the loader log for `network model transfer chains to`.
+- [ ] From a new game process, load the test world. Select the base game
+      plant and the DLC 3 plant in turn. Move each preview near a road,
+      a footpath and a conveyor. Check the connections and shadows. Cancel
+      the preview. Select the plant again and place it.
+- [ ] Load a save in the same process. Repeat the test. Then repeat after
+      a return to the main menu. Record the active tool and building from
+      any `skipped a network model` entry. Check for missing models.
+
+Keep the logs and save in the private folder `build/crash-20261231-091823`.
+
+### Edit paths at 09:10:33
+
+The owner had fitted coal mine modules and was building residences. The owner recalls moving to the footpath tool.
+
+- SOVIET64.exe 1.2.0.9, Steam build 26953348, SHA-256 prefix 3eb4649c01c6. Vanilla UI Extender 1.29.0 and Module Framework 0.6.1 (9081DBB65EEF) were active.
+- The game called a texture method at 3A1675 with RAX BF148A9300000000. The stack included 9AFC9. In the installed extender (681870639976), RBX holds the tool on the normal draw path. RBX matched the address that MoveNode 0.5.0 logged for **Edit paths** on all three loads.
+- MoveNode copies `terrain_level3` once. The game sets its flag at +2B5 to zero. This selects the tool icon at +58. MoveNode clears the icon pointer only on the first copy. A stale icon is likely. The log does not contain the flag at the time of the fault.
+- The last new section labels were for Ships. The tooltip logger records each caller and string pair once. It had already recorded Footpaths at 09:04:41. These entries cannot confirm the last click.
+- [ ] In a disposable world, open Pedestrians directly. Then move from Aircraft across Ships to Pedestrians. Test hover, selection and placement separately.
+- [ ] After a reload, check **Edit paths** in Roads and Pedestrians. Check the icon and the click. Repeat with both coal mine modules. Record the tool, texture source and menu number from any `invalid tool texture` or `invalid panel texture` entry.
+
+Private evidence is in the Module Framework checkout under `build/crash-20261231-091033`. Keep the save and logs private.
+
+## Dam menu
 
 - [ ] With Waterworks and the demo enabled, open **Electricity → Dams**.
       Check the order **2 → Dam → 3**. Click each button and check its action.
@@ -13,7 +74,7 @@ Do the game starts in the sequence A, B, C. Do the line load test in section 5 i
 Write the results in the table at the end. Section 5 has its own table.
 
 ## 1. Preparation
-Close the game. Use version 1.29.0 of both the extender and the demo.
+Close the game. Use version 1.29.2 of both the extender and the demo.
 If the test build is already installed, start at **Launcher settings** below.
 Use `./scripts/prepare_test.ps1 -Check` for a read-only check of the installed files.
 The commands below use the game folder `D:\SteamLibrary\steamapps\common\SovietRepublic`.
@@ -324,7 +385,7 @@ The plan gives no pass limit. You decide if the frame time is acceptable.
 [ ] Acceptable  [ ] Not acceptable
 
 ## 6. Results
-Check for game version 1.2.0.9 in the main menu. Check the loader log for version 1.29.0
+Check for game version 1.2.0.9 in the main menu. Check the loader log for version 1.29.2
 of **Vanilla UI Extender** and **Vanilla UI Extender Demo**. Record the actual versions.
 Include the other plugin versions, DLC and window mode in the notes.
 

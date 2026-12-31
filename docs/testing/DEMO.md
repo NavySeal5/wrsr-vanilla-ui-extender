@@ -2,8 +2,8 @@
 
 ## Menu limits and placement results for 1.29.0
 
-1. Enable the extender and the demo. Check the loader log for version 1.29.0
-   of both plugins. Load a disposable republic.
+1. Enable the extender and the demo. Check that the loader log shows the
+   version under test for both plugins. Load a disposable republic.
 2. Open **Economy and trade → E**. Below the click counter, check for
    **Choices per button 128** and **Shared choices    No fixed limit**.
    The shared limit applies to all plugins together.

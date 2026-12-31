@@ -1,3 +1,4 @@
+// Copyright (C) 2026 NavySeal5
 // SPDX-License-Identifier: GPL-3.0-only
 #include <windows.h>
 #include <bcrypt.h>
@@ -414,19 +415,28 @@ bool installFinish(){
     return routeBuilder(site,finishMenu,previousFinish,"menu completion");
 }
 Finish previousConstruction{};
-bool drawingConstruction{};
+// Only the thread that entered the menu draw can reuse its page checks.
+struct TexturePages {
+    uint64_t serial{};
+    uintptr_t pages[32]{};
+};
+thread_local TexturePages texturePages;
+thread_local bool drawingConstruction{};
 bool processingConstruction{};
 void drawConstruction(void* world){
     if(world!=host->exeBase+worldRva||processingConstruction){
+        texturePages={};
         previousConstruction(world);
+        texturePages={};
         return;
     }
     registry.cancelDraw();
     const auto serial=registry.menuSerial;
     processingConstruction=true;
-    struct EndDraw {~EndDraw(){processingConstruction=false;}} endDraw;
+    struct EndDraw {~EndDraw(){drawingConstruction=processingConstruction=false;}} endDraw;
     nativeTools::notify(true);
     if(serial!=registry.menuSerial)return;
+    texturePages={serial};
     drawingConstruction=true;
     previousConstruction(world);
     drawingConstruction=false;
@@ -494,6 +504,8 @@ bool ensureText(){
     static const bool ready=installText();
     return ready;
 }
+#include "construction/preview.inl"
+namespace nativeControl {bool checkTextures{};}
 bool install(){
     if(!ensureText())return false;
     auto base=host->exeBase;
@@ -504,9 +516,14 @@ bool install(){
        std::memcmp(base+0x9afc4,"\xe8\xd7\x65\x30\x00",5)||
        std::memcmp(base+0xa62a0,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x48\x8b\xd9\x48\x8b\xfa",16)||
        std::memcmp(base+0x3a15a0,drawBytes,sizeof drawBytes)||std::memcmp(base+0x54df0,bindBytes,sizeof bindBytes))return false;
-    return finishReady()&&installConstruction()&&
-           host->installInlineHook(base+0x3a15a0,reinterpret_cast<void*>(drawItem),&originalDraw,
-                drawBytes,sizeof drawBytes,"Vanilla UI Extender menu selection");
+    if(!finishReady()||!installConstruction()||
+       !host->installInlineHook(base+0x3a15a0,reinterpret_cast<void*>(drawItem),&originalDraw,
+                drawBytes,sizeof drawBytes,"Vanilla UI Extender menu selection"))return false;
+    nativeControl::checkTextures=!memcmp(base+0x3a165c,"\x45\x38\xa6\xb5\x02\x00\x00\x74\x09",9)&&
+        !memcmp(base+0x3a166e,"\x49\x8b\x4e\x58\x48\x8b\x01\xff\x50\x70",10);
+    if(!nativeControl::checkTextures)host->log("Vanilla UI Extender texture check disabled. Tool draw differs.");
+    if(!preview::install())host->log("Vanilla UI Extender network model check disabled. Check game bindings and other hooks.");
+    return true;
 }
 using Press=bool(*)(void*);
 using Text=wchar_t*(*)(void*,int);
@@ -775,6 +792,7 @@ int hideNative(const char* category,const char* button){
 #include "construction/results.inl"
 #include "capabilities.inl"
 void clearRepublicUi(){
+    texturePages={};
     menuResults::reset();
     nativeTools::reset();
     nativeChoices::reset();

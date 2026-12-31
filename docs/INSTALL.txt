@@ -39,6 +39,22 @@ remove the manual DLL and its INI file. Restart the game. The extender has no sa
 If a control is missing, check Mod problems in the main menu and the loader
 log. A game update or a second UI mod can disable an interface function.
 
-The source code, API headers, build scripts and test guide are in source.zip.
+Build from source
+-----------------
+Install Visual Studio 2022 with the x64 C++ tools. Extract source.zip into
+an empty folder. Open PowerShell in that folder. Run .\scripts\build.ps1
+for the extender. To build the optional demo, run .\scripts\build_demo.ps1.
+Each script runs the local tests and writes its files to build\.
+See README.md for the build options and the in-game test guide.
+
+Source and license
+------------------
+The archive includes the unmodified TesmioLoader API 4 header
+sdk\tesmio_api.h from MaxLegend/TesmioLoader, revision
+7d6bb8943ca5f6af817d8e7e6cf5be2c7faa818a, under GNU GPL version 3.
 The extender and demo use the GNU General Public License, version 3 only.
 See LICENSE for the complete text.
+
+Copyright (C) 2026 NavySeal5
+SPDX-License-Identifier: GPL-3.0-only
+This software comes without warranty. You can redistribute it under GPLv3.

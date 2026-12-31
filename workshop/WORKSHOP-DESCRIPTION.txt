@@ -1,90 +1,38 @@
 [h1]Vanilla UI Extender[/h1]
 
-Give your mods a place in the original game interface.
+Want a new road tool in [b]Roads[/b] or a report in [b]Economy and trade[/b]? Vanilla UI Extender lets other mods put these controls in the game interface. The mods you enable determine which controls appear.
 
-Vanilla UI Extender lets other mods add buttons, menus, information panels and map overlays directly to Workers & Resources: Soviet Republic. It helps mod authors integrate their features into the existing interface and keep the familiar look and operation of the game.
-
-[b]This is a framework for other mods.[/b] The features that appear in your game depend on the mods you install.
-
-[h2]What can mods do with Vanilla UI Extender?[/h2]
-
-[b]Construction menus[/b]
+[h2]What can mods add?[/h2]
 [list]
-[*]Add new construction categories, sections and buttons.
-[*]Insert tools directly into existing construction menus.
-[*]Create expandable groups of tools that remember your last selection.
-[*]Replace standard construction buttons and show when a custom tool is active.
-[*]Hide individual Workshop buildings from a group and keep the other choices available.
-[*]Share construction categories and sections between different mods.
+[*][b]Construction menus[/b] with new categories, buttons and groups of tools. A button can remember your last choice.
+[*][b]Building windows[/b] with actions and sections next to the information about workers, storage or maintenance.
+[*][b]Menus and panels[/b] with new tabs, sidebar buttons, main menu entries and speed controls.
+[*][b]Map overlays[/b] that show networks, routes and construction previews as you move or zoom the camera.
 [/list]
 
-[b]Building windows[/b]
-[list]
-[*]Add new action buttons to individual buildings.
-[*]Add expandable sections with live information and interactive controls.
-[*]Place custom sections alongside existing information about workers, storage, electricity, maintenance and other building functions.
-[/list]
+[h2]Construction stability in 1.29.2[/h2]
 
-[b]Menus and game panels[/b]
-[list]
-[*]Add buttons to the left sidebar, main menu, minimap and Settings panel.
-[*]Add custom tabs to Economy and trade, vehicle and building lists, transport lines, Overlays and Automatic vehicle replacement.
-[*]Add extra simulation speed buttons to the top bar.
-[/list]
-
-[b]Map overlays[/b]
-[list]
-[*]Display infrastructure networks, coverage areas, transport routes and construction previews.
-[*]Draw lines, shapes, images and text directly on the map.
-[*]Keep map markings in position as you move, rotate and zoom the camera.
-[/list]
-
-[b]Custom controls and graphics[/b]
-[list]
-[*]Create interactive controls, information displays, graphs and progress bars.
-[*]Use game-style buttons, tooltips and original game icons.
-[*]Load custom icons and textures directly from Workshop items.
-[/list]
-
-[h2]Better compatibility between mods[/h2]
-
-Vanilla UI Extender provides a common set of functions that multiple mods can use at the same time. This reduces the need for each mod to make separate changes to the same parts of the game interface.
-
-It also provides a shared problem reporting system. If a supported mod cannot start correctly, you can receive a message in the main menu with information about the problem.
-
-[h2]Possible conflicts with other UI mods[/h2]
-
-[b]Vanilla UI Extender can conflict with other mods that change the same parts of the game interface.[/b] For example, another mod that changes the construction menu or top bar can prevent some buttons from appearing.
-
-If a control is missing or does not respond, check the [b]Mod problems[/b] dialog in the main menu and the [b]tesmioloader.log[/b] file. If the dialog lists a DLL, its name alone does not guarantee to identify the cause of the conflict.
+The extender checks construction icons after a reload. It also checks highlighted roads and footpaths during construction. These checks help prevent crashes when you open a menu or preview a building. They do not change your save.
 
 [h2]Installation[/h2]
 
-[list]
-[*]Install TesmioLoader with support for Workshop plugins.
-[*]Subscribe to Vanilla UI Extender.
-[*]Subscribe to the mods that use it.
-[*]Enable the required plugins in the TesmioLoader launcher and start the game.
-[/list]
+Use the 64-bit game version 1.2.0.9 (Steam build 26953348) and TesmioLoader with API 4 and Workshop support.
+[olist]
+[*]Install TesmioLoader.
+[*]Subscribe to Vanilla UI Extender and the mods that use it. Steam installs the files automatically.
+[*]Enable the required plugins in the TesmioLoader launcher. Restart the game.
+[/olist]
 
-No manual DLL copy is necessary.
+A manual DLL takes priority over the Workshop copy. To use the Workshop copy, close the game and move the manual VanillaUIExtender.dll out of tesmioloader\plugins.
 
-[b]Requirements[/b]
-[list]
-[*]Workers & Resources: Soviet Republic 1.2.0.9, 64-bit, Steam build 26953348
-[*]TesmioLoader with API version 4. The development installation uses 0.4.6.
-[/list]
+[h2]Missing controls[/h2]
 
-To remove the extender, disable dependent mods first. Then unsubscribe or remove the manual DLL.
+Two mods can change the same part of the interface. If a button is missing or does not respond, check [b]Mod problems[/b] in the main menu. The [b]tesmioloader.log[/b] file shows which copy of the extender the game loaded.
 
-[b]Important:[/b] Keep Vanilla UI Extender enabled while you use mods that require it. If you disable it, those mods can lose their buttons, panels or other interface functions.
+Before you remove the extender, disable the mods that need it. Then unsubscribe or remove the manual DLL and its settings file.
 
 [h2]For mod authors[/h2]
 
-Vanilla UI Extender provides a shared API for TesmioLoader DLL plugins. It handles integration with the game interface, control placement, icon loading, drawing and mouse input.
+The [url=https://github.com/NavySeal5/wrsr-vanilla-ui-extender/tree/v1.29.2]source for version 1.29.2[/url] includes API headers, examples and build instructions. The same source files are in [b]source.zip[/b] in the Workshop item folder.
 
-[h2]Source code and license[/h2]
-
-The [url=https://github.com/NavySeal5/wrsr-vanilla-ui-extender]GitHub repository[/url] contains the source code, API headers and build instructions. You can also find these files in [b]source.zip[/b] in the Workshop item folder.
-
-The extender and its API headers use the [url=https://github.com/NavySeal5/wrsr-vanilla-ui-extender/blob/main/LICENSE]GNU General Public License, version 3 only[/url] (GPL-3.0-only). The [b]LICENSE[/b] file in the Workshop item folder contains the full text.
+The extender and its API headers use the [url=https://github.com/NavySeal5/wrsr-vanilla-ui-extender/blob/v1.29.2/LICENSE]GNU General Public License, version 3 only[/url]. The Workshop item includes the full text in [b]LICENSE[/b].

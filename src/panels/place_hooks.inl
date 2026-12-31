@@ -50,6 +50,7 @@ void* loadTexture(void* manager,CreateTexture create,const char* path){
 }
 void* loadPlaceIcons(void* manager,const char* path){
     // Retire the entire old set before calling any factory or chained loader.
+    texturePages={};
     selectedTab=nullptr;
     invalidateOverlays();
     for(auto& place:places)for(auto& texture:place.textures)texture=nullptr;

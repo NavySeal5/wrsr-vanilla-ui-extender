@@ -1,4 +1,22 @@
-# Vanilla UI Extender 1.29.0
+# Vanilla UI Extender 1.29.2
+
+This update helps prevent crashes when you open construction menus after
+a reload or preview a building near roads and footpaths.
+
+- If a construction icon has an invalid texture, the extender lets the game
+  load the icon again. If it cannot do this safely, it skips the button for
+  that draw. The check applies to game buttons and mod buttons.
+- If a highlighted network model has an invalid material, the extender
+  skips the model and its shadow for that frame. Saved connections stay intact.
+- Icons can share a memory check during one menu draw. The extender also
+  reuses material checks for repeated meshes in one network list. Each new
+  draw or list starts with an empty cache.
+
+Version 1.29.2 includes the checks from the local 1.29.1 build. The loader
+log records the first problem of each type after each menu build. The
+plugin API and settings have not changed. See the [test results](TEST-RESULTS-1.29.2.md).
+
+## Version 1.29.0
 
 Plugins can check [features and limits](../api/CAPABILITIES.md) during
 startup. The extender now reports [construction menu results](../api/MENU-RESULTS.md)

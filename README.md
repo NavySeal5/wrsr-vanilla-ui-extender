@@ -1,4 +1,4 @@
-# Vanilla UI Extender 1.29.0
+# Vanilla UI Extender 1.29.2
 
 Vanilla UI Extender lets TesmioLoader plugins add controls to the game
 interface of **Workers & Resources: Soviet Republic**. For example, a transport
@@ -38,7 +38,9 @@ in the main menu.
 
 Use the 64-bit game **1.2.0.9** (Steam build **26953348**) and **TesmioLoader
 API 4**. The development installation uses TesmioLoader 0.4.6.
-See the [release notes](docs/releases/RELEASE-NOTES.md) for changes and test results.
+Version 1.29.2 checks construction icons after a reload and the materials
+of highlighted network models. See the [release notes](docs/releases/RELEASE-NOTES.md)
+and [test results](docs/releases/TEST-RESULTS-1.29.2.md).
 
 1. Close the game. Choose one installation method.
    - For **Steam Workshop**, use a loader that reads Workshop plugins.
@@ -50,7 +52,7 @@ See the [release notes](docs/releases/RELEASE-NOTES.md) for changes and test res
      in the game folder. To update, close the game and replace only the DLL.
 2. Enable the extender and the dependent mods in the launcher.
 3. Restart the game. Check `tesmioloader/tesmioloader.log` for
-   `plugin Vanilla UI Extender 1.29.0 from <path>`.
+   `plugin Vanilla UI Extender 1.29.2 from <path>`.
 
 A manual DLL has priority. To use the Workshop copy, close the game and move
 the manual DLL out of `tesmioloader/plugins/`.
@@ -138,7 +140,9 @@ is in the repository.
 
 Use Visual Studio 2022 with the x64 C++ tools and PowerShell. Use
 [tesmio_api.h from TesmioLoader revision 7d6bb89](https://github.com/MaxLegend/TesmioLoader/tree/7d6bb8943ca5f6af817d8e7e6cf5be2c7faa818a/src).
-The reference source archive includes it in `sdk/`. The scripts check `sdk/`
+The source archive includes this unmodified API 4 header in `sdk/`.
+TesmioLoader uses the [GNU GPL version 3](https://github.com/MaxLegend/TesmioLoader/blob/7d6bb8943ca5f6af817d8e7e6cf5be2c7faa818a/LICENSE).
+The scripts check `sdk/`
 first, then `../earthworks-mod/external/TesmioLoader/src`. For another folder,
 pass `-Sdk C:\dev\TesmioLoader\src` to each script.
 

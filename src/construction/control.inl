@@ -98,12 +98,80 @@ void* texture(Tool* tool){
     }
     return icon.normal?canvas::textures[icon.normal-1].object:nullptr;
 }
+// On Windows x64, protection covers a whole 4 KiB page. Share the loader's
+// query for one menu draw only. Still read the live table and method each time.
+bool readableTexture(void* image){
+    constexpr uintptr_t pageSize=4096;
+    const auto at=reinterpret_cast<uintptr_t>(image);
+    if(!at||at>UINTPTR_MAX-sizeof(uintptr_t))return false;
+    const auto page=at/pageSize;
+    if(!drawingConstruction||texturePages.serial!=registry.menuSerial||!page||
+       at%pageSize>pageSize-sizeof(uintptr_t))return host->readablePtr(image,sizeof(uintptr_t))!=0;
+    auto& cached=texturePages.pages[page%std::size(texturePages.pages)];
+    if(cached==page)return true;
+    if(!host->readablePtr(image,sizeof(uintptr_t)))return false;
+    cached=page;
+    return true;
+}
+// A mod can keep a tool record after C3D releases the texture. Check the
+// method at +70 before the game uses it at 3A1675 or 3A20B6.
+bool canBind(void* image){
+    uintptr_t table{},method{};
+    if(!readableTexture(image)||!readField(reinterpret_cast<uintptr_t>(image),&table,sizeof table)||
+       !table||table>UINTPTR_MAX-0x78)return false;
+    // Slot 2 in this table is the load hook in icons.inl. Allow other
+    // texture implementations and mods that wrap the bind method.
+    const auto base=reinterpret_cast<uintptr_t>(engine);
+    if(table!=base+0x188c58&&!host->readablePtr(reinterpret_cast<void*>(table+0x70),sizeof method))return false;
+    if(!readField(table+0x70,&method,sizeof method)||!method)return false;
+    if(method==base+0x18b70)return true;
+    MEMORY_BASIC_INFORMATION region{};
+    return VirtualQuery(reinterpret_cast<void*>(method),&region,sizeof region)&&region.State==MEM_COMMIT&&
+           !(region.Protect&PAGE_GUARD)&&(region.Protect&(PAGE_EXECUTE|PAGE_EXECUTE_READ|
+                                        PAGE_EXECUTE_READWRITE|PAGE_EXECUTE_WRITECOPY));
+}
+void reportTexture(Tool* tool,const char* source,void* image,const char* action){
+    static uint64_t reported=UINT64_MAX;
+    if(reported==registry.menuSerial)return;
+    reported=registry.menuSerial;
+    host->log("Vanilla UI Extender invalid %s texture. %s menu=%llu tool=%.64s record=%p texture=%p",
+              source,action,registry.menuSerial,tool->name,tool,image);
+}
+bool prepareDraw(void* world,Tool* tool,bool overrideIcon){
+    // The panel branch still draws the tool icon later.
+    if(tool->flags[0]){
+        auto panel=*reinterpret_cast<void**>(static_cast<unsigned char*>(world)+0xb058);
+        if(!canBind(panel)){
+            reportTexture(tool,"panel",panel,"Skipped draw.");
+            return false;
+        }
+    }
+    if(overrideIcon||canBind(tool->texture))return true;
+    if(!*tool->icon||!memchr(tool->icon,0,sizeof tool->icon)||
+       !writableChoices(reinterpret_cast<uintptr_t>(&tool->texture),sizeof tool->texture)){
+        reportTexture(tool,"tool",tool->texture,"Skipped draw.");
+        return false;
+    }
+    // A null slot and a path request the game's usual lazy load at 3A1615.
+    if(tool->texture){
+        reportTexture(tool,"tool",tool->texture,"Requested a new icon.");
+        tool->texture=nullptr;
+    }
+    return true;
+}
 bool draw(Draw original,void* world,Tool* tool,Tool** hover,float x,float y,float scale,
           int state,bool inputEnabled,bool detail){
+    if(!tool)return false;
     const auto serial=registry.menuSerial;
     auto image=texture(tool);
     if(serial!=registry.menuSerial)return false;
-    if(!image||!writableChoices(reinterpret_cast<uintptr_t>(&tool->texture),sizeof(void*)))
+    if(checkTextures&&image&&!canBind(image)){
+        reportTexture(tool,"override",image,"Used the game icon.");
+        image=nullptr;
+    }
+    const bool replace=image&&writableChoices(reinterpret_cast<uintptr_t>(&tool->texture),sizeof(void*));
+    if(checkTextures&&!prepareDraw(world,tool,replace))return false;
+    if(!replace)
         return original(world,tool,hover,x,y,scale,state,inputEnabled,detail);
     // Keep the tool address. The game uses it to select and highlight tools.
     auto saved=tool->texture;
