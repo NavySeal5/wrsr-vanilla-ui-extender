@@ -1,3 +1,12 @@
+# Vanilla UI Extender 1.29.3
+
+The construction menu can share the selection function with another mod
+under GRML 2.2.0 or TesmioLoader API 4. If a menu check fails, the log
+shows the location. The public API stays the same.
+
+The Workshop item includes a link to the tagged source in INSTALL.txt.
+The repository includes the TesmioLoader SDK header.
+
 # Vanilla UI Extender 1.29.2
 
 This update helps prevent crashes when you open construction menus after

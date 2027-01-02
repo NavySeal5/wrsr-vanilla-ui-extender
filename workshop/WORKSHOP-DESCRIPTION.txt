@@ -10,7 +10,9 @@ Want a new road tool in [b]Roads[/b] or a report in [b]Economy and trade[/b]? Va
 [*][b]Map overlays[/b] that show networks, routes and construction previews as you move or zoom the camera.
 [/list]
 
-[h2]Construction stability in 1.29.2[/h2]
+[h2]Construction menu in 1.29.3[/h2]
+
+The extender can share the menu selection function with other mods under GRML 2.2.0. If a menu check fails, the loader log shows the location.
 
 The extender checks construction icons after a reload. It also checks highlighted roads and footpaths during construction. These checks help prevent crashes when you open a menu or preview a building. They do not change your save.
 
@@ -33,6 +35,6 @@ Before you remove the extender, disable the mods that need it. Then unsubscribe 
 
 [h2]For mod authors[/h2]
 
-The [url=https://github.com/NavySeal5/wrsr-vanilla-ui-extender/tree/v1.29.2]source for version 1.29.2[/url] includes API headers, examples and build instructions. The same source files are in [b]source.zip[/b] in the Workshop item folder.
+The [url=https://github.com/NavySeal5/wrsr-vanilla-ui-extender/tree/v1.29.3]source for version 1.29.3[/url] includes API headers, examples and build instructions. See INSTALL.txt for the source link and build instructions.
 
-The extender and its API headers use the [url=https://github.com/NavySeal5/wrsr-vanilla-ui-extender/blob/v1.29.2/LICENSE]GNU General Public License, version 3 only[/url]. The Workshop item includes the full text in [b]LICENSE[/b].
+The extender and its API headers use the [url=https://github.com/NavySeal5/wrsr-vanilla-ui-extender/blob/v1.29.3/LICENSE]GNU General Public License, version 3 only[/url]. The Workshop item includes the full text in [b]LICENSE[/b].

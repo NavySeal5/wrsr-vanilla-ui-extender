@@ -1,4 +1,4 @@
-# Vanilla UI Extender 1.29.2
+# Vanilla UI Extender 1.29.3
 
 Vanilla UI Extender lets TesmioLoader plugins add controls to the game
 interface of **Workers & Resources: Soviet Republic**. For example, a transport
@@ -38,6 +38,7 @@ in the main menu.
 
 Use the 64-bit game **1.2.0.9** (Steam build **26953348**) and **TesmioLoader
 API 4**. The development installation uses TesmioLoader 0.4.6.
+Version 1.29.3 supports shared menu selection hooks under GRML 2.2.0.
 Version 1.29.2 checks construction icons after a reload and the materials
 of highlighted network models. See the [release notes](docs/releases/RELEASE-NOTES.md)
 and [test results](docs/releases/TEST-RESULTS-1.29.2.md).
@@ -52,7 +53,7 @@ and [test results](docs/releases/TEST-RESULTS-1.29.2.md).
      in the game folder. To update, close the game and replace only the DLL.
 2. Enable the extender and the dependent mods in the launcher.
 3. Restart the game. Check `tesmioloader/tesmioloader.log` for
-   `plugin Vanilla UI Extender 1.29.2 from <path>`.
+   `plugin Vanilla UI Extender 1.29.3 from <path>`.
 
 A manual DLL has priority. To use the Workshop copy, close the game and move
 the manual DLL out of `tesmioloader/plugins/`.
@@ -134,13 +135,13 @@ For several controls in one DLL, see the [demo source](demo/demo.cpp).
 The [extender](src/plugin.cpp), [headers](include/) and [demo](demo/) use the
 [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`).
 Each local package includes the license, [installation guide](docs/INSTALL.txt)
-and `source.zip`. The archive includes the examples, [tests](tests/) and
+and a link to the tagged source. The repository includes the examples, [tests](tests/) and
 [build scripts](scripts/). The [Workshop gallery](https://github.com/NavySeal5/wrsr-vanilla-ui-extender/tree/main/workshop)
 is in the repository.
 
 Use Visual Studio 2022 with the x64 C++ tools and PowerShell. Use
 [tesmio_api.h from TesmioLoader revision 7d6bb89](https://github.com/MaxLegend/TesmioLoader/tree/7d6bb8943ca5f6af817d8e7e6cf5be2c7faa818a/src).
-The source archive includes this unmodified API 4 header in `sdk/`.
+The repository includes this unmodified API 4 header in `sdk/`.
 TesmioLoader uses the [GNU GPL version 3](https://github.com/MaxLegend/TesmioLoader/blob/7d6bb8943ca5f6af817d8e7e6cf5be2c7faa818a/LICENSE).
 The scripts check `sdk/`
 first, then `../earthworks-mod/external/TesmioLoader/src`. For another folder,

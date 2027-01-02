@@ -41,7 +41,7 @@ log. A game update or a second UI mod can disable an interface function.
 
 Build from source
 -----------------
-Install Visual Studio 2022 with the x64 C++ tools. Extract source.zip into
+Install Visual Studio 2022 with the x64 C++ tools. Check out tag v1.29.3 in
 an empty folder. Open PowerShell in that folder. Run .\scripts\build.ps1
 for the extender. To build the optional demo, run .\scripts\build_demo.ps1.
 Each script runs the local tests and writes its files to build\.
@@ -49,7 +49,8 @@ See README.md for the build options and the in-game test guide.
 
 Source and license
 ------------------
-The archive includes the unmodified TesmioLoader API 4 header
+https://github.com/NavySeal5/wrsr-vanilla-ui-extender/tree/v1.29.3
+The repository includes the unmodified TesmioLoader API 4 header
 sdk\tesmio_api.h from MaxLegend/TesmioLoader, revision
 7d6bb8943ca5f6af817d8e7e6cf5be2c7faa818a, under GNU GPL version 3.
 The extender and demo use the GNU General Public License, version 3 only.

@@ -14,6 +14,7 @@
 #include <tuple>
 #include <vector>
 #include "tesmio_api.h"
+#include "grml_chain.hpp"
 #include "version.h"
 #include "panels/places.h"
 #include "topbar/speed.h"
@@ -511,14 +512,36 @@ bool install(){
     auto base=host->exeBase;
     static constexpr unsigned char bindBytes[]={0x4c,0x8b,0xdc,0x49,0x89,0x5b,0x18,0x49,0x89,0x6b,0x20,0x49,0x89,0x53,0x10};
     static constexpr unsigned char drawBytes[]={0x48,0x8b,0xc4,0x48,0x89,0x58,0x18,0x55,0x56,0x57,0x41,0x54,0x41,0x55,0x41,0x56};
-    if(!host->installInlineHook||
-       std::memcmp(base+0x20d70,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x48\x8b\x41\x08\x48\x8b\xfa",17)||
-       std::memcmp(base+0x9afc4,"\xe8\xd7\x65\x30\x00",5)||
-       std::memcmp(base+0xa62a0,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x48\x8b\xd9\x48\x8b\xfa",16)||
-       std::memcmp(base+0x3a15a0,drawBytes,sizeof drawBytes)||std::memcmp(base+0x54df0,bindBytes,sizeof bindBytes))return false;
-    if(!finishReady()||!installConstruction()||
-       !host->installInlineHook(base+0x3a15a0,reinterpret_cast<void*>(drawItem),&originalDraw,
-                drawBytes,sizeof drawBytes,"Vanilla UI Extender menu selection"))return false;
+    auto fail=[&](unsigned rva){
+        host->log("Vanilla UI Extender construction menu check failed at RVA %X (first byte %02X)",rva,unsigned(base[rva]));
+        return false;
+    };
+    if(!host->installInlineHook)return fail(0x3a15a0);
+    if(std::memcmp(base+0x20d70,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x48\x8b\x41\x08\x48\x8b\xfa",17))return fail(0x20d70);
+    if(std::memcmp(base+0x9afc4,"\xe8\xd7\x65\x30\x00",5))return fail(0x9afc4);
+    if(std::memcmp(base+0xa62a0,"\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x48\x8b\xd9\x48\x8b\xfa",16))return fail(0xa62a0);
+    if(std::memcmp(base+0x54df0,bindBytes,sizeof bindBytes))return fail(0x54df0);
+    auto site=base+0x3a15a0;
+    unsigned char actual[sizeof drawBytes];
+    memcpy(actual,site,sizeof actual);
+    size_t length=sizeof actual;
+    if(memcmp(actual,drawBytes,length)){
+        void* target=nullptr;
+        if(!memcmp(actual,"\xff\x25\0\0\0\0",6)){
+            length=14;
+            size_t i=length;
+            while(i<sizeof actual&&actual[i]==0x90)++i;
+            if(memcmp(actual+i,drawBytes+i,sizeof actual-i))return fail(0x3a15a0);
+            memcpy(&target,actual+6,sizeof target);
+        }else if(grml_chain::bridge(reinterpret_cast<const void*>(host->installInlineHook))){
+            target=grml_chain::destination(site,actual,drawBytes);
+        }
+        if(!target||target==reinterpret_cast<void*>(drawItem)||!known(target,"menu selection"))return fail(0x3a15a0);
+    }
+    if(!finishReady())return fail(0x90fa7);
+    if(!installConstruction())return fail(0x33a5c2);
+    if(!host->installInlineHook(site,reinterpret_cast<void*>(drawItem),&originalDraw,
+                actual,length,"Vanilla UI Extender menu selection"))return fail(0x3a15a0);
     nativeControl::checkTextures=!memcmp(base+0x3a165c,"\x45\x38\xa6\xb5\x02\x00\x00\x74\x09",9)&&
         !memcmp(base+0x3a166e,"\x49\x8b\x4e\x58\x48\x8b\x01\xff\x50\x70",10);
     if(!nativeControl::checkTextures)host->log("Vanilla UI Extender texture check disabled. Tool draw differs.");

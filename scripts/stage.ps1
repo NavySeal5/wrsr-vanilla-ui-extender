@@ -37,6 +37,9 @@ function Test-ExtenderItem([string]$Folder, [switch]$Complete) {
         if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected link $path" }
         if ($entry.PSIsContainer) {
             if ($path -notin $allowedFolders) { throw "Unexpected item folder $path" }
+        } elseif (!$Complete -and $path -eq 'source.zip') {
+            # The previous release included this archive. Omit it from the new item.
+            continue
         } elseif ($path -notin $metadata -and $path -notin $package.Files.Values) {
             throw "Unexpected item file $path. Check the item number and remove obsolete files before staging."
         }

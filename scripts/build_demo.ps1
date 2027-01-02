@@ -20,6 +20,6 @@ try {
     if($LASTEXITCODE){throw 'Demo test build failed'}
     & .\demo_test.exe
     if($LASTEXITCODE){throw 'Demo test failed'}
-    New-ExtenderSources $package $Sdk
+    Copy-ExtenderDocuments $package $Sdk
     Complete-ExtenderBuild $package
 } finally {Pop-Location}

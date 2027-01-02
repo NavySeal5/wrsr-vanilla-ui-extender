@@ -29,7 +29,6 @@ function Get-ExtenderPackage([switch]$Demo) {
     if (!$Demo) { $files["$name.ini"] = "plugins\$name.ini" }
     $files['LICENSE'] = 'LICENSE'
     $files['INSTALL.txt'] = 'INSTALL.txt'
-    $files["$name-$version-source.zip"] = 'source.zip'
     if ($Demo) {
         $icons = @('editor\bottomtab_vue_demo.png')
         foreach ($letter in 'a','b','e','v','l','o','r','m','h','s') {
@@ -65,60 +64,16 @@ function Start-ExtenderBuild([switch]$Demo) {
     $package
 }
 
-function New-ExtenderSources($Package,[string]$Sdk) {
-    # Keep the project layout in source.zip. Use explicit paths to exclude local files.
-    $sources = @(
-        'LICENSE','README.md','VanillaUIExtender.ini','include/vanilla_ui_extender_api.h','include/buildmenu_api.h',
-        'docs/INSTALL.txt','docs/releases/RELEASE-NOTES.md','docs/releases/TEST-RESULTS-1.28.0.md',
-        'docs/releases/TEST-RESULTS-1.29.0.md','docs/releases/TEST-RESULTS-1.29.2.md',
-        'docs/testing/IN-GAME-CHECKLIST.md','docs/testing/DEMO.md',
-        'docs/api/README.md','docs/api/BUILDING-LAYOUT.md','docs/api/CATEGORIES.md',
-        'docs/api/SIDEBAR.md','docs/api/TOP_BAR.md','docs/api/DRAWING.md',
-        'docs/examples/FIRST-PLUGIN.md','docs/examples/CONSTRUCTION.md',
-        'docs/examples/PANEL-TAB.md','docs/examples/BUILDING-SECTION.md','docs/examples/MAP-LAYER.md',
-        'scripts/build.ps1','scripts/build_demo.ps1','scripts/package.ps1',
-        'scripts/stage.ps1','scripts/prepare_test.ps1',
-        'demo/demo.cpp','demo/demo_load.h','demo/demo_icons.ps1','demo/roads.inl',
-        'src/plugin.cpp','src/version.h','src/callbacks.h','src/icons.inl','src/problems.inl',
-        'src/construction/categories.h','src/construction/menu.h','src/construction/preview.inl',
-        'src/construction/tools.inl','src/construction/control.inl','src/construction/native_choices.inl',
-        'tests/tools_test.cpp','tests/control_test.cpp','tests/native_choices_test.cpp',
-        'docs/api/NATIVE-TOOLS.md','docs/design/NATIVE-TOOLS.md',
-        'src/capabilities.inl','src/construction/results.inl',
-        'tests/capabilities_test.cpp','tests/results_test.cpp','tests/rebuild_test.cpp',
-        'docs/api/CAPABILITIES.md','docs/api/MENU-RESULTS.md','docs/design/MENU-RESULTS.md',
-        'src/buildings/building_actions.inl','src/buildings/building_sections.inl',
-        'src/buildings/section_headings.asm','src/buildings/section_positions.inl',
-        'src/buildings/section_routes.inl','src/buildings/section_sites.inc',
-        'src/drawing/canvas.inl','src/drawing/map_layer.inl',
-        'src/panels/main_menu.inl','src/panels/native_rows.inl','src/panels/place_hooks.inl',
-        'src/panels/place_tabs.inl','src/panels/places.h','src/panels/sidebar.h','src/panels/tab_routes.inl',
-        'src/topbar/speed.h','src/topbar/speed.inl',
-        'tests/menu_test.cpp','tests/canvas_test.cpp','tests/demo_test.cpp','tests/icons_test.cpp',
-        'tests/map_test.cpp','tests/place_test.cpp','tests/problem_test.cpp','tests/recovery_test.cpp',
-        'tests/section_heading_test.asm','tests/section_test.cpp','tests/speed_test.cpp','tests/stage_test.ps1'
-    )
+function Copy-ExtenderDocuments($Package,[string]$Sdk) {
+    $header = Join-Path $Sdk 'tesmio_api.h'
+    if ((Get-FileHash -LiteralPath $header).Hash -notin @('5DAAF51EC1F6A5F279868BB039F01719931DFBA0BE69312A75863073CEAC04A6','33c9fae4acb1041708c7b1b4675b0eb4740f0af737e7a1968c0acb0c325fff3c')) {
+        throw 'Use the documented TesmioLoader SDK for a release.'
+    }
+    $link = "https://github.com/NavySeal5/wrsr-vanilla-ui-extender/tree/v$($Package.Version)"
+    if (!(Get-Content "$extenderRoot/docs/INSTALL.txt" -Raw).Contains($link)) { throw 'Check the source link.' }
     foreach ($file in 'LICENSE','docs/INSTALL.txt','VanillaUIExtender.ini') {
         Copy-Item -LiteralPath (Join-Path $extenderRoot $file) -Destination $extenderBuild -Force
     }
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $out = Join-Path $extenderBuild "$($Package.Name)-$($Package.Version)-source.zip"
-    $stream = [IO.File]::Open($out,'Create','Write','None')
-    try {
-        $zip = [IO.Compression.ZipArchive]::new($stream,[IO.Compression.ZipArchiveMode]::Create)
-        try {
-            foreach ($file in $sources) {
-                [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,(Join-Path $extenderRoot $file),$file)
-            }
-            # Bundle only the unmodified header of the documented SDK revision.
-            $header = Join-Path $Sdk 'tesmio_api.h'
-            if ((Get-FileHash -LiteralPath $header).Hash -in @('5DAAF51EC1F6A5F279868BB039F01719931DFBA0BE69312A75863073CEAC04A6','33c9fae4acb1041708c7b1b4675b0eb4740f0af737e7a1968c0acb0c325fff3c')) {
-                [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,$header,'sdk/tesmio_api.h')
-            } else {
-                throw 'Use the documented TesmioLoader SDK for a release.'
-            }
-        } finally { $zip.Dispose() }
-    } finally { $stream.Dispose() }
 }
 
 function Complete-ExtenderBuild($Package) {

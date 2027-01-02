@@ -52,6 +52,6 @@ try {
     }
     Wait-Steps $steps 'Test'
     & "$extenderRoot\tests\stage_test.ps1"
-    New-ExtenderSources $package $Sdk
+    Copy-ExtenderDocuments $package $Sdk
     Complete-ExtenderBuild $package
 } finally {Pop-Location}
